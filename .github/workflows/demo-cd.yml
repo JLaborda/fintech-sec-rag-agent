@@ -1,0 +1,184 @@
+name: demo-cd
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Create or destroy the demo stack
+        required: true
+        type: choice
+        options:
+          - create
+          - destroy
+      branch:
+        description: Source branch to deploy
+        required: true
+        default: develop
+        type: choice
+        options:
+          - develop
+          - main
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: demo-cd
+  cancel-in-progress: false
+
+jobs:
+  create:
+    if: inputs.action == 'create'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Fail if main does not contain the live stack
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$BRANCH" == "main" ]]; then
+            if [[ ! -f Dockerfile || ! -f infra/envs/demo/main.tf ]]; then
+              echo "main does not yet contain the live stack; promote develop first"
+              exit 1
+            fi
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Package emit Lambda
+        run: ./scripts/package_emit_lambda.sh
+
+      - name: Apply demo Terraform
+        working-directory: infra/envs/demo
+        run: |
+          set -euo pipefail
+          terraform init -input=false
+          terraform apply -input=false -auto-approve \
+            -var="aws_region=eu-west-1" \
+            -var="lambda_package_path=${GITHUB_WORKSPACE}/dist/emit_lambda.zip"
+
+      - name: Build and push worker image
+        working-directory: infra/envs/demo
+        run: |
+          set -euo pipefail
+          repo="$(terraform output -raw ecr_repository_url)"
+          registry="${repo%%/*}"
+          aws ecr get-login-password --region eu-west-1 \
+            | docker login --username AWS --password-stdin "$registry"
+          docker build -t "${repo}:latest" "$GITHUB_WORKSPACE"
+          docker push "${repo}:latest"
+
+      - name: Upload latest V 10-K only if the raw lake is empty
+        id: ingest
+        working-directory: infra/envs/demo
+        env:
+          SEC_EDGAR_USER_AGENT: ${{ secrets.SEC_EDGAR_USER_AGENT }}
+        run: |
+          set -euo pipefail
+          bucket="$(terraform output -raw bucket)"
+          sm="$(terraform output -raw state_machine_arn)"
+          keys="$(aws s3api list-objects-v2 \
+            --bucket "$bucket" \
+            --prefix "raw/edgar/" \
+            --max-keys 1 \
+            --query 'length(Contents || `[]`)' \
+            --output text)"
+          if [[ "$keys" != "0" ]]; then
+            echo "raw/edgar/ already has objects; skipping V upload"
+            echo "uploaded=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ingest_started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python -m pip install -e "$GITHUB_WORKSPACE"
+          export SEC_SIGNALS_RAW_BUCKET="$bucket"
+          sec-signals ingest --tickers V
+          echo "uploaded=true" >> "$GITHUB_OUTPUT"
+          echo "ingest_started=${ingest_started}" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for demo-index-emit and schema log check
+        if: steps.ingest.outputs.uploaded == 'true'
+        working-directory: infra/envs/demo
+        env:
+          INGEST_STARTED: ${{ steps.ingest.outputs.ingest_started }}
+        run: |
+          set -euo pipefail
+          export STATE_MACHINE_ARN="$(terraform output -raw state_machine_arn)"
+          python "$GITHUB_WORKSPACE/scripts/demo_cd_wait_index_emit.py"
+
+  destroy:
+    if: inputs.action == 'destroy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+
+      - name: Fail if main does not contain the live stack
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$BRANCH" == "main" ]]; then
+            if [[ ! -f Dockerfile || ! -f infra/envs/demo/main.tf ]]; then
+              echo "main does not yet contain the live stack; promote develop first"
+              exit 1
+            fi
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Destroy demo Terraform
+        working-directory: infra/envs/demo
+        run: |
+          set -euo pipefail
+          terraform init -input=false
+          terraform destroy -input=false -auto-approve \
+            -var="aws_region=eu-west-1"
+
+      - name: Confirm demo OpenSearch and state machine are gone
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 1800))
+          while (( SECONDS < deadline )); do
+            collection="$(aws opensearchserverless batch-get-collection \
+              --names demo-chunks \
+              --query 'collectionDetails[0].name' \
+              --output text)"
+            machines="$(aws stepfunctions list-state-machines \
+              --query "stateMachines[?name=='demo-index-emit'].name" \
+              --output text)"
+            if [[ ( -z "$collection" || "$collection" == "None" ) && ( -z "$machines" || "$machines" == "None" ) ]]; then
+              echo "demo-chunks and demo-index-emit are gone"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "demo-chunks or demo-index-emit still present after destroy"
+          exit 1

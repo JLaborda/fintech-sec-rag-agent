@@ -18,8 +18,9 @@ variable "tags" {
 }
 
 resource "aws_s3_bucket" "lake" {
-  bucket = "${var.name_prefix}-sec-signals-lake"
-  tags   = var.tags
+  bucket        = "${var.name_prefix}-sec-signals-lake"
+  force_destroy = true
+  tags          = var.tags
 }
 
 resource "aws_s3_bucket_versioning" "lake" {
