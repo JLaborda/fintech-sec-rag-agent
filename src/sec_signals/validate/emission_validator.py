@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from importlib.resources import files
 from typing import Any
 
 import jsonschema
@@ -12,17 +12,14 @@ from jsonschema import Draft202012Validator
 from sec_signals.models.emission import SignalEmission
 from sec_signals.models.enums import FactorId, FactorStatus
 
-_SCHEMA_PATH = (
-    Path(__file__).resolve().parents[3]
-    / "specs"
-    / "001-10k-signal-demo"
-    / "contracts"
-    / "signal-emission.schema.json"
-)
-
 
 def load_emission_schema() -> dict[str, Any]:
-    return json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+    schema_text = (
+        files("sec_signals.schemas")
+        .joinpath("signal-emission.schema.json")
+        .read_text(encoding="utf-8")
+    )
+    return json.loads(schema_text)
 
 
 def _drop_uncited_ok_factors(payload: dict[str, Any]) -> dict[str, Any]:
