@@ -48,10 +48,11 @@ install_deps() {
 if command -v docker >/dev/null 2>&1; then
   echo "Building Lambda zip inside public.ecr.aws/lambda/python:3.12 (manylinux-compatible)..."
   docker run --rm \
+    --entrypoint /bin/bash \
     -v "${ROOT}:/var/task" \
     -w /var/task \
     public.ecr.aws/lambda/python:3.12 \
-    bash -lc '
+    -lc '
       set -euo pipefail
       rm -rf dist/lambda_build
       mkdir -p dist/lambda_build
