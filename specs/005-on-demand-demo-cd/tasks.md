@@ -30,8 +30,8 @@ description: "Task list for on-demand demo create/destroy CD"
 
 **Purpose**: Confirm the docs and the existing demo apply path before any CD work.
 
-- [ ] T001 Confirm `specs/005-on-demand-demo-cd/spec.md` and `plan.md` are the source of truth; do not add staging, chat, or RAGAS files.
-- [ ] T002 [P] Read current apply/push/ingest sequence in `docs/phase1-e2e-aws.md` and resource names in `infra/envs/demo/main.tf` (bucket, ECR, `demo-index-emit`).
+- [X] T001 Confirm `specs/005-on-demand-demo-cd/spec.md` and `plan.md` are the source of truth; do not add staging, chat, or RAGAS files.
+- [X] T002 [P] Read current apply/push/ingest sequence in `docs/phase1-e2e-aws.md` and resource names in `infra/envs/demo/main.tf` (bucket, ECR, `demo-index-emit`).
 
 **Checkpoint**: Scope frozen to `demo` create/destroy.
 
@@ -47,8 +47,8 @@ description: "Task list for on-demand demo create/destroy CD"
 - [ ] T004 Add an S3 `backend` for `infra/envs/demo` (new `infra/envs/demo/backend.tf` or a `backend` block) with key `demo/terraform.tfstate`. Migrate any existing local state into that backend. Runners must `terraform init` against remote state only.
 - [ ] T005 [P] Add GitHub OIDC provider + deploy IAM role in `infra/bootstrap/github-oidc/` trusted for `repo:JLaborda/fintech-sec-rag-agent` refs `develop` and `main`. No IAM user access keys.
 - [ ] T006 Store the deploy role ARN and `eu-west-1` as GitHub Actions variables; store `SEC_EDGAR_USER_AGENT` as a GitHub secret. Do not add `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`.
-- [ ] T007 Create `.github/workflows/demo-cd.yml` with **only** `on.workflow_dispatch`, inputs `action` (`create`|`destroy`), `permissions.id-token: write`, and OIDC via `aws-actions/configure-aws-credentials`. Do not trigger on `push`. Leave `.github/workflows/ci.yml` tests-only.
-- [ ] T008 In `.github/workflows/demo-cd.yml`, fail fast when the selected ref is `main` and the live stack is missing (`Dockerfile` / demo apply path), with message `main does not yet contain the live stack; promote develop first`.
+- [X] T007 Create `.github/workflows/demo-cd.yml` with **only** `on.workflow_dispatch`, inputs `action` (`create`|`destroy`), `permissions.id-token: write`, and OIDC via `aws-actions/configure-aws-credentials`. Do not trigger on `push`. Leave `.github/workflows/ci.yml` tests-only.
+- [X] T008 In `.github/workflows/demo-cd.yml`, fail fast when the selected ref is `main` and the live stack is missing (`Dockerfile` / demo apply path), with message `main does not yet contain the live stack; promote develop first`.
 
 **Checkpoint**: A dispatch can assume the role and `terraform init` `infra/envs/demo` from a clean runner.
 
@@ -60,11 +60,11 @@ description: "Task list for on-demand demo create/destroy CD"
 
 **Independent Test**: Empty lake → one `V` filing + `demo-index-emit` `SUCCEEDED` + no schema `FileNotFoundError`. Second create skips upload.
 
-- [ ] T009 [US1] Implement the create path in `.github/workflows/demo-cd.yml`: `./scripts/package_emit_lambda.sh`, then `terraform apply` in `infra/envs/demo` (`aws_region=eu-west-1`, `lambda_package_path` to `dist/emit_lambda.zip`).
-- [ ] T010 [US1] After apply, build repo-root `Dockerfile`, ECR login, push `$(terraform output -raw ecr_repository_url):latest` from `.github/workflows/demo-cd.yml`. Image push must happen before ingest so the worker can run.
-- [ ] T011 [US1] In `.github/workflows/demo-cd.yml`, list `s3://<demo-bucket>/raw/edgar/`. If any key exists, skip ingest. If empty, install the package and run `sec-signals ingest --tickers V` only (`SEC_SIGNALS_RAW_BUCKET`, `SEC_EDGAR_USER_AGENT`). Never ingest `V,MA,PYPL,XYZ,COIN` in this workflow.
-- [ ] T012 [US1] When create uploaded the `V` filing, wait in `.github/workflows/demo-cd.yml` until Step Functions `demo-index-emit` is `SUCCEEDED` (fail on `FAILED` / `TIMED_OUT` / `ABORTED`) and fail if CloudWatch `/sec-signals/demo` shows `FileNotFoundError` for `signal-emission.schema.json`. If ingest was skipped, do not require a new execution.
-- [ ] T013 [US1] Ensure create in `.github/workflows/demo-cd.yml` never runs `terraform destroy`.
+- [X] T009 [US1] Implement the create path in `.github/workflows/demo-cd.yml`: `./scripts/package_emit_lambda.sh`, then `terraform apply` in `infra/envs/demo` (`aws_region=eu-west-1`, `lambda_package_path` to `dist/emit_lambda.zip`).
+- [X] T010 [US1] After apply, build repo-root `Dockerfile`, ECR login, push `$(terraform output -raw ecr_repository_url):latest` from `.github/workflows/demo-cd.yml`. Image push must happen before ingest so the worker can run.
+- [X] T011 [US1] In `.github/workflows/demo-cd.yml`, list `s3://<demo-bucket>/raw/edgar/`. If any key exists, skip ingest. If empty, install the package and run `sec-signals ingest --tickers V` only (`SEC_SIGNALS_RAW_BUCKET`, `SEC_EDGAR_USER_AGENT`). Never ingest `V,MA,PYPL,XYZ,COIN` in this workflow.
+- [X] T012 [US1] When create uploaded the `V` filing, wait in `.github/workflows/demo-cd.yml` until Step Functions `demo-index-emit` is `SUCCEEDED` (fail on `FAILED` / `TIMED_OUT` / `ABORTED`) and fail if CloudWatch `/sec-signals/demo` shows `FileNotFoundError` for `signal-emission.schema.json`. If ingest was skipped, do not require a new execution.
+- [X] T013 [US1] Ensure create in `.github/workflows/demo-cd.yml` never runs `terraform destroy`.
 
 **Checkpoint**: US1 create works on `develop` without a laptop apply.
 
@@ -76,9 +76,9 @@ description: "Task list for on-demand demo create/destroy CD"
 
 **Independent Test**: After create, dispatch destroy; `demo-chunks` is gone.
 
-- [ ] T014 [US2] Implement the destroy path in `.github/workflows/demo-cd.yml`: `terraform destroy` in `infra/envs/demo` only. Do not apply, push, or ingest on destroy.
-- [ ] T015 [US2] After destroy, fail the run if OpenSearch Serverless collection `demo-chunks` still exists (AWS API check in `.github/workflows/demo-cd.yml`). Leave the state bucket and OIDC role in place.
-- [ ] T016 [US2] Confirm destroy is a separate dispatch from create (`action=destroy`); create and destroy are never the same run.
+- [X] T014 [US2] Implement the destroy path in `.github/workflows/demo-cd.yml`: `terraform destroy` in `infra/envs/demo` only. Do not apply, push, or ingest on destroy.
+- [X] T015 [US2] After destroy, fail the run if OpenSearch Serverless collection `demo-chunks` still exists (AWS API check in `.github/workflows/demo-cd.yml`). Leave the state bucket and OIDC role in place.
+- [X] T016 [US2] Confirm destroy is a separate dispatch from create (`action=destroy`); create and destroy are never the same run.
 
 **Checkpoint**: Operator can turn the costly collection off from Actions.
 
@@ -86,8 +86,8 @@ description: "Task list for on-demand demo create/destroy CD"
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T017 [P] Update `docs/phase1-e2e-aws.md` to describe the dispatch create/destroy path; keep the manual sequence as fallback.
-- [ ] T018 Confirm `.github/workflows/ci.yml` still has no deploy steps and still does not run on a path that starts create/destroy.
+- [X] T017 [P] Update `docs/phase1-e2e-aws.md` to describe the dispatch create/destroy path; keep the manual sequence as fallback.
+- [X] T018 Confirm `.github/workflows/ci.yml` still has no deploy steps and still does not run on a path that starts create/destroy.
 - [ ] T019 **MANUAL (Jorge)**: On `develop`, dispatch create with empty lake; record SFN execution ARN + `SUCCEEDED` + log excerpt without `signal-emission.schema.json` `FileNotFoundError`. Dispatch create again; confirm no second `V` upload. Dispatch destroy; confirm `demo-chunks` gone. Dispatch create on `main` before promotion; confirm the fail message.
 
 ---

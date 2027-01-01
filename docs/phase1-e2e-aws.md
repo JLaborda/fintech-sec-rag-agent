@@ -2,6 +2,57 @@
 
 Unit/contract tests mock AWS. The following needs a real `eu-west-1` account with credentials.
 
+## On-demand create and destroy (GitHub Actions)
+
+Operators start `demo-cd` with `workflow_dispatch` only. A push runs `ci` tests and does not create or destroy the stack. Each dispatch chooses `action` (`create` or `destroy`) and `branch` (`develop` or `main`). Create and destroy are separate runs. Staging, chat, and RAGAS are out of scope.
+
+Create on `develop`: package the emit Lambda, `terraform apply` `infra/envs/demo`, build and push `demo-sec-signals-worker:latest`, then upload the latest `V` 10-K only when `raw/edgar/` is empty. That upload is ingest; indexing and emission start from the lake event. The other demo tickers are not ingested. If a filing was uploaded, success means Step Functions `demo-index-emit` is `SUCCEEDED` and CloudWatch `/sec-signals/demo` has no `FileNotFoundError` for `signal-emission.schema.json`. A second create skips the upload.
+
+Destroy tears down `demo`, including OpenSearch collection `demo-chunks`. The Terraform state bucket and the GitHub OIDC role stay in place.
+
+A `main` dispatch fails with `main does not yet contain the live stack; promote develop first` until `main` contains `Dockerfile` and `infra/envs/demo`.
+
+Until `demo-cd.yml` is on the default branch (`main`), start the workflow with the CLI against `develop`:
+
+```bash
+gh workflow run demo-cd.yml --ref develop -f action=create -f branch=develop
+gh workflow run demo-cd.yml --ref develop -f action=destroy -f branch=develop
+```
+
+### One-time bootstrap (Jorge)
+
+Remote state and OIDC are prerequisites. Do not put long-lived `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in GitHub.
+
+```bash
+# 1) State bucket (local state; not destroyed with demo)
+cd infra/bootstrap/tfstate
+terraform init
+terraform apply -var="aws_region=eu-west-1"
+
+# 2) Move existing demo state into the bucket (skip if demo has never been applied)
+cd ../../envs/demo
+terraform init -migrate-state
+
+# 3) GitHub OIDC provider and deploy role
+cd ../../bootstrap/github-oidc
+terraform init
+terraform apply -var="aws_region=eu-west-1"
+
+# 4) GitHub Actions variables and the EDGAR secret
+gh variable set AWS_REGION --body eu-west-1
+gh variable set AWS_DEPLOY_ROLE_ARN --body "$(terraform output -raw deploy_role_arn)"
+gh secret set SEC_EDGAR_USER_AGENT
+```
+
+If the account already has the GitHub OIDC provider, import it before the OIDC apply:
+
+```bash
+terraform import aws_iam_openid_connect_provider.github \
+  arn:aws:iam::084032333730:oidc-provider/token.actions.githubusercontent.com
+```
+
+The manual sequence below stays available as a fallback. After the backend exists, `terraform init` in `infra/envs/demo` uses the S3 state.
+
 ## Blocked without credentials / account setup
 
 | Step | Needs |
@@ -40,6 +91,7 @@ export SEC_SIGNALS_AOSS_ENDPOINT="$(terraform output -raw aoss_endpoint)"
 export SEC_EDGAR_USER_AGENT="YourOrg contact@example.com"
 
 # 5) Land filings → EventBridge → SFN → Fargate
+# Manual fallback may ingest the demo universe. The demo-cd workflow uploads only V.
 sec-signals ingest --tickers V,MA,PYPL,XYZ,COIN
 
 # 6) Secondary re-emit (debug/backfill only)
