@@ -29,7 +29,6 @@ install_deps() {
     "httpx>=0.27" \
     "requests>=2.31" \
     "pyarrow>=15" \
-    "pandas>=2.2" \
     || python3.12 -m pip install \
       --upgrade \
       --target "${target}" \
@@ -38,8 +37,7 @@ install_deps() {
       "jsonschema>=4.21" \
       "httpx>=0.27" \
       "requests>=2.31" \
-      "pyarrow>=15" \
-      "pandas>=2.2"
+      "pyarrow>=15"
 
   # Install the local package (pure Python) into the same target.
   python3.12 -m pip install --upgrade --target "${target}" --no-deps "${ROOT}"
@@ -48,7 +46,9 @@ install_deps() {
 if command -v docker >/dev/null 2>&1; then
   echo "Building Lambda zip inside public.ecr.aws/lambda/python:3.12 (manylinux-compatible)..."
   docker run --rm \
+    --user "$(id -u):$(id -g)" \
     --entrypoint /bin/bash \
+    -e HOME=/tmp \
     -v "${ROOT}:/var/task" \
     -w /var/task \
     public.ecr.aws/lambda/python:3.12 \
@@ -56,8 +56,13 @@ if command -v docker >/dev/null 2>&1; then
       set -euo pipefail
       rm -rf dist/lambda_build
       mkdir -p dist/lambda_build
-      pip install --upgrade --target dist/lambda_build \
-        boto3 pydantic jsonschema httpx requests "pyarrow>=15" "pandas>=2.2"
+      pip install --upgrade \
+        --platform manylinux2014_x86_64 \
+        --implementation cp \
+        --python-version 3.12 \
+        --only-binary=:all: \
+        --target dist/lambda_build \
+        boto3 pydantic jsonschema httpx requests "pyarrow>=15"
       pip install --upgrade --target dist/lambda_build --no-deps .
     '
 else
