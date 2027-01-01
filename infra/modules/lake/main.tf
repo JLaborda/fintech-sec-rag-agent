@@ -18,8 +18,9 @@ variable "tags" {
 }
 
 resource "aws_s3_bucket" "lake" {
-  bucket = "${var.name_prefix}-sec-signals-lake"
-  tags   = var.tags
+  bucket        = "${var.name_prefix}-sec-signals-lake"
+  force_destroy = true
+  tags          = var.tags
 }
 
 resource "aws_s3_bucket_versioning" "lake" {
@@ -27,6 +28,12 @@ resource "aws_s3_bucket_versioning" "lake" {
   versioning_configuration {
     status = "Enabled"
   }
+}
+
+# Emit Object Created events to EventBridge for primary S3→SFN→Fargate path.
+resource "aws_s3_bucket_notification" "lake_eventbridge" {
+  bucket      = aws_s3_bucket.lake.id
+  eventbridge = true
 }
 
 resource "aws_glue_catalog_database" "sec_signals" {
@@ -130,6 +137,10 @@ resource "aws_athena_workgroup" "sec_signals" {
 
 output "bucket_name" {
   value = aws_s3_bucket.lake.bucket
+}
+
+output "bucket_arn" {
+  value = aws_s3_bucket.lake.arn
 }
 
 output "glue_database" {

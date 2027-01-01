@@ -29,7 +29,7 @@ description: "Task list for fast, observable 10-K indexing (issue #9)"
 **Purpose**: Shared retry helper and config knobs used by CA-1..CA-3 (still TDD).
 
 - [X] T001 [P] **Failing test first (foundation)**: Add `tests/unit/test_retry_backoff.py` asserting `call_with_backoff` retries on a retriable error, respects max attempts **5**, and applies exponential backoff (monkeypatch sleep). Run: `pytest tests/unit/test_retry_backoff.py -k call_with_backoff -v` — expect FAIL. Then implement `src/sec_signals/retrieve/retry.py` until PASS.
-- [ ] T002 [P] **Failing test first (foundation)**: Add `tests/unit/test_indexing_settings.py` asserting `Settings` exposes `embed_concurrency` default **8** (env `SEC_SIGNALS_EMBED_CONCURRENCY`) and `opensearch_bulk_size` default **50** (env `SEC_SIGNALS_OPENSEARCH_BULK_SIZE`). Run: `pytest tests/unit/test_indexing_settings.py -k embed_concurrency -v` — expect FAIL. Then extend `src/sec_signals/config.py` until PASS.
+- [X] T002 [P] **Failing test first (foundation)**: Add `tests/unit/test_indexing_settings.py` asserting `Settings` exposes `embed_concurrency` default **8** (env `SEC_SIGNALS_EMBED_CONCURRENCY`) and `opensearch_bulk_size` default **50** (env `SEC_SIGNALS_OPENSEARCH_BULK_SIZE`). Run: `pytest tests/unit/test_indexing_settings.py -k embed_concurrency -v` — expect FAIL. Then extend `src/sec_signals/config.py` until PASS.
 
 **Checkpoint**: Retry helper + settings knobs green.
 
@@ -81,14 +81,14 @@ description: "Task list for fast, observable 10-K indexing (issue #9)"
 
 **Goal**: Worker loads schema via `importlib.resources` package data; test proves load outside source tree.
 
-- [ ] T008 **CA-4 — Failing test first**: Add `tests/unit/test_emission_schema_packaged.py` that:
+- [X] T008 **CA-4 — Failing test first**: Add `tests/unit/test_emission_schema_packaged.py` that:
   - Invokes `load_emission_schema()` while ensuring the historical path `specs/001-10k-signal-demo/contracts/signal-emission.schema.json` is **not** used (e.g. monkeypatch/chdir/hide path, or assert loader does not open that path).
   - Asserts the packaged `src/sec_signals/schemas/signal-emission.schema.json` is **byte-identical** to `specs/001-10k-signal-demo/contracts/signal-emission.schema.json`.
   - Builds the wheel, installs it into a **fresh virtual environment outside the repository**, runs `load_emission_schema()` from that environment, and asserts the wheel contains `sec_signals/schemas/signal-emission.schema.json` (so the check cannot pass by importing the source-tree copy).
   - Asserts returned schema is a dict with hermetic contract markers (e.g. required properties / `factor_schema_version`).
   - Run: `pytest tests/unit/test_emission_schema_packaged.py -k load_emission_schema_from_package -v` — expect FAIL (current `Path(__file__).parents[3]/specs/...` loader).
   - Then: add `src/sec_signals/schemas/__init__.py` + copy schema to `src/sec_signals/schemas/signal-emission.schema.json`; set `[tool.setuptools.package-data]` in `pyproject.toml`; rewrite `src/sec_signals/validate/emission_validator.py` to `importlib.resources` until PASS.
-- [ ] T009 [P] **CA-4 — Regression**: Ensure existing contract tests still pass: `pytest tests/contract/test_signal_emission_schema.py tests/contract/test_provenance_validator.py tests/unit/test_emission_validator.py -v` — fix any path assumptions that still require repo-relative schema only for runtime loader (fixtures may still read the specs contract for comparison).
+- [X] T009 [P] **CA-4 — Regression**: Ensure existing contract tests still pass: `pytest tests/contract/test_signal_emission_schema.py tests/contract/test_provenance_validator.py tests/unit/test_emission_validator.py -v` — fix any path assumptions that still require repo-relative schema only for runtime loader (fixtures may still read the specs contract for comparison).
 
 **Checkpoint**: CA-4 packaging proof green; #8 packaging root cause addressed in library.
 
