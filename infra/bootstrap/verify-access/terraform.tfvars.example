@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars (gitignored) and set the owner address.
+budget_notification_email = "owner@example.com"
+monthly_budget_usd        = 20

@@ -79,6 +79,12 @@ variable "operator_principal_arns" {
   default     = []
 }
 
+variable "verify_principal_arn" {
+  type        = string
+  description = "Optional grok-verify IAM user ARN for AOSS read-only data access. Empty leaves the policy unchanged."
+  default     = ""
+}
+
 provider "aws" {
   region = var.aws_region
 }
@@ -112,6 +118,7 @@ module "vector" {
   name_prefix                = var.name_prefix
   tags                       = local.tags
   data_access_principal_arns = local.data_access_principal_arns
+  read_only_principal_arns   = var.verify_principal_arn == "" ? [] : [var.verify_principal_arn]
   allow_public_network       = true
 }
 

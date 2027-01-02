@@ -23,6 +23,12 @@ variable "data_access_principal_arns" {
   default     = []
 }
 
+variable "read_only_principal_arns" {
+  type        = list(string)
+  description = "IAM principal ARNs granted AOSS read-only data-plane access."
+  default     = []
+}
+
 variable "allow_public_network" {
   type        = bool
   description = "Demo default: public network access. Tighten to VPC endpoints for production."
@@ -80,34 +86,58 @@ resource "aws_opensearchserverless_access_policy" "data" {
     aws_opensearchserverless_security_policy.encryption,
     aws_opensearchserverless_security_policy.network,
   ]
-  policy = jsonencode([
-    {
-      Rules = [
-        {
-          ResourceType = "index"
-          Resource     = ["index/${local.collection_name}/*"]
-          Permission = [
-            "aoss:CreateIndex",
-            "aoss:DescribeIndex",
-            "aoss:ReadDocument",
-            "aoss:WriteDocument",
-            "aoss:UpdateIndex",
-            "aoss:DeleteIndex"
-          ]
-        },
-        {
-          ResourceType = "collection"
-          Resource     = ["collection/${local.collection_name}"]
-          Permission = [
-            "aoss:CreateCollectionItems",
-            "aoss:DescribeCollectionItems",
-            "aoss:UpdateCollectionItems"
-          ]
-        }
-      ]
-      Principal = local.principals
-    }
-  ])
+  policy = jsonencode(concat(
+    [
+      {
+        Rules = [
+          {
+            ResourceType = "index"
+            Resource     = ["index/${local.collection_name}/*"]
+            Permission = [
+              "aoss:CreateIndex",
+              "aoss:DescribeIndex",
+              "aoss:ReadDocument",
+              "aoss:WriteDocument",
+              "aoss:UpdateIndex",
+              "aoss:DeleteIndex"
+            ]
+          },
+          {
+            ResourceType = "collection"
+            Resource     = ["collection/${local.collection_name}"]
+            Permission = [
+              "aoss:CreateCollectionItems",
+              "aoss:DescribeCollectionItems",
+              "aoss:UpdateCollectionItems"
+            ]
+          }
+        ]
+        Principal = local.principals
+      }
+    ],
+    length(var.read_only_principal_arns) > 0 ? [
+      {
+        Rules = [
+          {
+            ResourceType = "index"
+            Resource     = ["index/${local.collection_name}/*"]
+            Permission = [
+              "aoss:DescribeIndex",
+              "aoss:ReadDocument"
+            ]
+          },
+          {
+            ResourceType = "collection"
+            Resource     = ["collection/${local.collection_name}"]
+            Permission = [
+              "aoss:DescribeCollectionItems"
+            ]
+          }
+        ]
+        Principal = var.read_only_principal_arns
+      }
+    ] : []
+  ))
 }
 
 resource "aws_opensearchserverless_collection" "chunks" {
