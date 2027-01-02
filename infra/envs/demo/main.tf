@@ -37,6 +37,18 @@ variable "lambda_package_path" {
   default     = ""
 }
 
+variable "lambda_s3_bucket" {
+  type        = string
+  description = "S3 bucket that already holds the emit Lambda zip uploaded before apply"
+  default     = ""
+}
+
+variable "lambda_s3_key" {
+  type        = string
+  description = "S3 key of the emit Lambda zip uploaded before apply"
+  default     = ""
+}
+
 variable "demo_api_key" {
   type        = string
   description = "Optional override for batch-emit x-api-key; empty generates SSM SecureString"
@@ -51,8 +63,8 @@ variable "llm_model_id" {
 }
 
 variable "embed_model_id" {
-  type        = string
-  default     = "amazon.titan-embed-text-v2:0"
+  type    = string
+  default = "amazon.titan-embed-text-v2:0"
 }
 
 variable "vpc_subnet_ids" {
@@ -113,6 +125,8 @@ module "compute" {
   aws_region           = var.aws_region
   container_image      = var.container_image
   lambda_package_path  = var.lambda_package_path
+  lambda_s3_bucket     = var.lambda_s3_bucket
+  lambda_s3_key        = var.lambda_s3_key
   demo_api_key         = var.demo_api_key
   llm_model_id         = var.llm_model_id
   embed_model_id       = var.embed_model_id

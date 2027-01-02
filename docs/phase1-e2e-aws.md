@@ -62,7 +62,7 @@ The manual sequence below stays available as a fallback. After the backend exist
 | Titan embeddings | Model access for `amazon.titan-embed-text-v2:0` |
 | `sec-signals ingest` | `SEC_EDGAR_USER_AGENT`, `SEC_SIGNALS_RAW_BUCKET`, network to `data.sec.gov` / `www.sec.gov` |
 | Primary path Fargate | Docker image pushed to ECR (`docker build` + `docker push` to `ecr_repository_url`) |
-| Secondary Lambda API | `scripts/package_emit_lambda.sh` → pass `-var=lambda_package_path=…/dist/emit_lambda.zip`; callers need IAM `execute-api:Invoke` + `DEMO_API_KEY` from SSM output `demo_api_key_ssm_parameter` |
+| Secondary Lambda API | `scripts/package_emit_lambda.sh` → upload the zip to `s3://fintech-sec-rag-tfstate-084032333730/demo/lambda/emit_lambda.zip` → pass `lambda_package_path`, `lambda_s3_bucket`, and `lambda_s3_key`; callers need IAM `execute-api:Invoke` + `DEMO_API_KEY` from SSM output `demo_api_key_ssm_parameter` |
 | AOSS data plane | Terraform data-access policy principals (Fargate + Lambda roles) + `aoss:APIAccessAll` |
 | Athena verification | Glue table + workgroup from TF outputs |
 
@@ -72,11 +72,18 @@ The manual sequence below stays available as a fallback. After the backend exist
 # 1) Package secondary Lambda (optional for first apply; stub ships by default)
 ./scripts/package_emit_lambda.sh
 
+# 1b) Upload the zip before apply. Direct CreateFunction upload is capped at 50 MB.
+# The state bucket already exists; the lake bucket may be created in the same apply.
+aws s3 cp dist/emit_lambda.zip \
+  s3://fintech-sec-rag-tfstate-084032333730/demo/lambda/emit_lambda.zip
+
 # 2) Terraform
 cd infra/envs/demo
 terraform init
 terraform apply -var="aws_region=eu-west-1" \
-  -var="lambda_package_path=$PWD/../../../dist/emit_lambda.zip"
+  -var="lambda_package_path=$PWD/../../../dist/emit_lambda.zip" \
+  -var="lambda_s3_bucket=fintech-sec-rag-tfstate-084032333730" \
+  -var="lambda_s3_key=demo/lambda/emit_lambda.zip"
 
 # 3) Build/push Fargate image
 aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin "$ACCOUNT.dkr.ecr.eu-west-1.amazonaws.com"

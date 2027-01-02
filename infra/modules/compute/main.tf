@@ -53,9 +53,23 @@ variable "lambda_package_path" {
   default     = ""
 
   validation {
-    condition     = var.lambda_package_path == "" || fileexists(var.lambda_package_path)
+    # Ternary skips fileexists when the path is empty. Destroy uses the default "".
+    # `||` still evaluates fileexists(""), which fails because "." is a directory.
+    condition     = var.lambda_package_path == "" ? true : fileexists(var.lambda_package_path)
     error_message = "lambda_package_path is set but the zip file does not exist (refusing silent stub fallback)."
   }
+}
+
+variable "lambda_s3_bucket" {
+  type        = string
+  description = "S3 bucket that already holds the emit Lambda zip. Required when lambda_package_path is set."
+  default     = ""
+}
+
+variable "lambda_s3_key" {
+  type        = string
+  description = "S3 key of the emit Lambda zip. Required when lambda_package_path is set."
+  default     = ""
 }
 
 variable "demo_api_key" {
@@ -273,8 +287,9 @@ resource "aws_ecs_cluster" "pipeline" {
 }
 
 locals {
-  image_uri = var.container_image != "" ? var.container_image : "${aws_ecr_repository.worker.repository_url}:latest"
+  image_uri             = var.container_image != "" ? var.container_image : "${aws_ecr_repository.worker.repository_url}:latest"
   lambda_zip_configured = var.lambda_package_path != ""
+  lambda_use_s3         = local.lambda_zip_configured && var.lambda_s3_bucket != "" && var.lambda_s3_key != ""
   fargate_subnet_ids    = length(var.vpc_subnet_ids) > 0 ? var.vpc_subnet_ids : data.aws_subnets.default[0].ids
 }
 
@@ -374,15 +389,15 @@ resource "aws_sfn_state_machine" "index_emit" {
         Type = "Choice"
         Choices = [
           {
-            Variable     = "$.key"
+            Variable      = "$.key"
             StringMatches = "*/provenance.json"
-            Next         = "IgnoredSidecar"
+            Next          = "IgnoredSidecar"
           }
         ]
         Default = "ParseKey"
       }
       IgnoredSidecar = {
-        Type   = "Succeed"
+        Type    = "Succeed"
         Comment = "Ignore provenance.json object-created events"
       }
       ParseKey = {
@@ -397,10 +412,10 @@ resource "aws_sfn_state_machine" "index_emit" {
       ExtractIds = {
         Type = "Pass"
         Parameters = {
-          "bucket.$"     = "$.bucket"
-          "key.$"        = "$.key"
-          "cik.$"        = "States.ArrayGetItem($.parts, 2)"
-          "accession.$"  = "States.ArrayGetItem($.parts, 3)"
+          "bucket.$"    = "$.bucket"
+          "key.$"       = "$.key"
+          "cik.$"       = "States.ArrayGetItem($.parts, 2)"
+          "accession.$" = "States.ArrayGetItem($.parts, 3)"
         }
         Next = "RunIndexEmit"
       }
@@ -420,7 +435,7 @@ resource "aws_sfn_state_machine" "index_emit" {
           Overrides = {
             ContainerOverrides = [
               {
-                Name = "index-emit"
+                Name        = "index-emit"
                 "Command.$" = "States.Array('python','-m','sec_signals.pipeline.fargate_index_emit_main','--bucket',$.bucket,'--cik',$.cik,'--accession',$.accession,'--mode','index_emit')"
               }
             ]
@@ -517,14 +532,16 @@ data "archive_file" "emit_lambda_stub" {
 }
 
 resource "aws_lambda_function" "emit" {
-  function_name = "${var.name_prefix}-emit"
-  role          = aws_iam_role.emit_lambda.arn
-  handler       = local.lambda_zip_configured ? "handlers.lambda_handler" : "lambda_stub_handler.lambda_handler"
-  runtime       = "python3.12"
-  filename      = local.lambda_zip_configured ? var.lambda_package_path : data.archive_file.emit_lambda_stub.output_path
+  function_name    = "${var.name_prefix}-emit"
+  role             = aws_iam_role.emit_lambda.arn
+  handler          = local.lambda_zip_configured ? "handlers.lambda_handler" : "lambda_stub_handler.lambda_handler"
+  runtime          = "python3.12"
+  filename         = local.lambda_use_s3 ? null : data.archive_file.emit_lambda_stub.output_path
+  s3_bucket        = local.lambda_use_s3 ? var.lambda_s3_bucket : null
+  s3_key           = local.lambda_use_s3 ? var.lambda_s3_key : null
   source_code_hash = local.lambda_zip_configured ? filebase64sha256(var.lambda_package_path) : data.archive_file.emit_lambda_stub.output_base64sha256
-  timeout       = 120
-  memory_size   = 1024
+  timeout          = 120
+  memory_size      = 1024
   environment {
     variables = {
       SEC_SIGNALS_RAW_BUCKET      = var.lake_bucket
@@ -537,6 +554,23 @@ resource "aws_lambda_function" "emit" {
     }
   }
   tags = var.tags
+
+  lifecycle {
+    precondition {
+      condition = (
+        !local.lambda_zip_configured
+        || (var.lambda_s3_bucket != "" && var.lambda_s3_key != "")
+      )
+      error_message = "lambda_package_path requires lambda_s3_bucket and lambda_s3_key so CreateFunction reads the zip from S3 (direct upload is capped at 50 MB)."
+    }
+    precondition {
+      condition = (
+        (var.lambda_s3_bucket == "" && var.lambda_s3_key == "")
+        || (var.lambda_s3_bucket != "" && var.lambda_s3_key != "" && local.lambda_zip_configured)
+      )
+      error_message = "lambda_s3_bucket and lambda_s3_key must be set together with lambda_package_path."
+    }
+  }
 }
 
 resource "aws_apigatewayv2_api" "emit" {

@@ -15,6 +15,7 @@ OIDC = ROOT / "infra" / "bootstrap" / "github-oidc" / "main.tf"
 E2E = ROOT / "docs" / "phase1-e2e-aws.md"
 
 STATE_BUCKET = "fintech-sec-rag-tfstate-084032333730"
+LAMBDA_ZIP_KEY = "demo/lambda/emit_lambda.zip"
 PROMOTE_MSG = "main does not yet contain the live stack; promote develop first"
 _WAITER_SPEC = importlib.util.spec_from_file_location(
     "demo_cd_wait_index_emit",
@@ -94,6 +95,24 @@ def test_create_applies_demo_then_pushes_image_then_maybe_ingests_v() -> None:
     assert package_at < apply_at < push_at < ingest_at
 
 
+def test_create_uploads_emit_zip_to_state_bucket_before_apply() -> None:
+    """Direct CreateFunction upload fails above 50 MB; the zip must already be in S3."""
+    text = _read(WORKFLOW)
+    oidc = _read(OIDC)
+    assert "aws s3 cp" in text
+    assert STATE_BUCKET in text
+    assert LAMBDA_ZIP_KEY in text
+    assert "lambda_s3_bucket" in text
+    assert "lambda_s3_key" in text
+    assert "demo-sec-signals-lake" not in text
+    package_at = text.index("./scripts/package_emit_lambda.sh")
+    upload_at = text.index("aws s3 cp")
+    apply_at = text.index("terraform apply")
+    assert package_at < upload_at < apply_at
+    assert "s3:PutObject" in oidc
+    assert STATE_BUCKET in oidc
+
+
 def test_create_waits_for_sfn_success_and_schema_log() -> None:
     text = _read(WORKFLOW)
     waiter = _read(ROOT / "scripts" / "demo_cd_wait_index_emit.py")
@@ -124,6 +143,8 @@ def test_create_and_destroy_are_separate_jobs() -> None:
     create_block = text[create_at:destroy_at]
     assert "terraform destroy" not in create_block
     assert "demo-chunks" in destroy_block
+    assert '-var="aws_region=eu-west-1"' in destroy_block
+    assert "lambda_package_path" not in destroy_block
 
 
 def test_ci_workflow_stays_tests_only() -> None:

@@ -26,6 +26,32 @@ def test_compute_has_api_gw_lambda_and_eventbridge_trigger() -> None:
     assert "raw/edgar/" in COMPUTE
 
 
+def test_lambda_package_path_validation_skips_fileexists_when_empty() -> None:
+    """Destroy runs with the default empty path; || still evaluates fileexists(\"\")."""
+    compute = (ROOT / "infra" / "modules" / "compute" / "main.tf").read_text(encoding="utf-8")
+    assert '|| fileexists(var.lambda_package_path)' not in compute
+    assert 'var.lambda_package_path == "" ? true : fileexists(var.lambda_package_path)' in compute
+
+
+def test_emit_lambda_uses_s3_package_when_zip_is_configured() -> None:
+    """Real emit zip is ~68 MB; Lambda CreateFunction must read it from S3."""
+    assert 'variable "lambda_s3_bucket"' in COMPUTE
+    assert 'variable "lambda_s3_key"' in COMPUTE
+    assert "s3_bucket" in COMPUTE
+    assert "s3_key" in COMPUTE
+    assert "source_code_hash" in COMPUTE
+    assert "filebase64sha256(var.lambda_package_path)" in COMPUTE
+    assert "lambda_s3_bucket" in DEMO
+    assert "lambda_s3_key" in DEMO
+    emit_block = COMPUTE.split('resource "aws_lambda_function" "emit"', 1)[1].split(
+        'resource "aws_apigatewayv2_api"', 1
+    )[0]
+    assert "s3_bucket" in emit_block
+    assert "s3_key" in emit_block
+    assert "source_code_hash" in emit_block
+    assert "filename" in emit_block  # stub zip stays a local file when no package is configured
+
+
 def test_batch_emit_route_requires_iam_and_demo_api_key_env() -> None:
     """T037 / spec: emit API is not a public anonymous endpoint."""
     assert 'authorization_type = "AWS_IAM"' in COMPUTE
