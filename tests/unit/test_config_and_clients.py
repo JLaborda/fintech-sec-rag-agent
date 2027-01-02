@@ -10,14 +10,19 @@ from sec_signals.extract.bedrock_converse import BedrockConverseClient
 from sec_signals.retrieve.titan_embed import TitanEmbedClient
 
 
-def test_settings_defaults_lock_haiku_and_titan(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_defaults_lock_haiku_and_local_embeddings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("SEC_SIGNALS_LLM_MODEL_ID", raising=False)
     monkeypatch.delenv("SEC_SIGNALS_EMBED_MODEL_ID", raising=False)
+    monkeypatch.delenv("SEC_SIGNALS_EMBEDDINGS", raising=False)
+    monkeypatch.delenv("SEC_SIGNALS_EMBED_DIM", raising=False)
     settings = Settings.from_env()
     assert settings.aws_region == "eu-west-1"
     assert settings.llm_model_id == "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
     assert settings.embed_model_id == "amazon.titan-embed-text-v2:0"
-    assert settings.embed_dimensions == 1024
+    assert settings.embeddings_backend == "local"
+    assert settings.embed_dimensions == 384
 
 
 class _FakeConverse:

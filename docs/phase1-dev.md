@@ -8,7 +8,7 @@ See Spec Kit quickstart: [`specs/001-10k-signal-demo/quickstart.md`](../specs/00
 |---------|-------|
 | Region | `eu-west-1` |
 | LLM | `eu.anthropic.claude-haiku-4-5-20251001-v1:0` (Bedrock Converse) |
-| Embeddings | `amazon.titan-embed-text-v2:0` @ 1024-d |
+| Embeddings | Local `BAAI/bge-small-en-v1.5` @ 384-d (default). Set `SEC_SIGNALS_EMBEDDINGS=titan` for Titan V2 @ 1024-d. |
 | Vector (RAG only) | OpenSearch Serverless |
 | Durable signals | S3 curated Parquet + Glue + Athena |
 | Primary path | S3 raw → Step Functions → Fargate (index + emit + warehouse) |
@@ -20,6 +20,8 @@ See Spec Kit quickstart: [`specs/001-10k-signal-demo/quickstart.md`](../specs/00
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e '.[dev]'
+# Worker/Lambda images install the local embedding extra:
+# pip install -e '.[local-embed]'
 pytest tests/contract tests/unit -q
 ```
 
@@ -30,4 +32,5 @@ See [`phase1-e2e-aws.md`](phase1-e2e-aws.md). Required env for CLI / Fargate:
 - `SEC_SIGNALS_RAW_BUCKET`
 - `SEC_SIGNALS_AOSS_ENDPOINT`
 - `SEC_EDGAR_USER_AGENT` (ingest)
-- Bedrock access for Haiku 4.5 + Titan V2 in `eu-west-1`
+- Bedrock access for Haiku 4.5 in `eu-west-1` (Titan V2 only if `SEC_SIGNALS_EMBEDDINGS=titan`)
+- Worker image bakes the local embedding model; do not download it at task start

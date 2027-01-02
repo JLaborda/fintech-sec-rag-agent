@@ -25,6 +25,9 @@ dev = [
   "ruff>=0.4",
   "moto[s3]>=5.0",
 ]
+local-embed = [
+  "fastembed>=0.4",
+]
 
 [project.scripts]
 sec-signals = "sec_signals.cli.main:main"

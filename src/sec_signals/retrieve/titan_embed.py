@@ -7,7 +7,7 @@ from typing import Any
 
 import boto3
 
-from sec_signals.config import DEFAULT_EMBED_DIM, DEFAULT_EMBED_MODEL_ID, DEFAULT_REGION
+from sec_signals.config import DEFAULT_EMBED_MODEL_ID, DEFAULT_REGION, TITAN_EMBED_DIM
 from sec_signals.retrieve.retry import call_with_backoff, is_bedrock_throttling
 
 
@@ -17,12 +17,12 @@ class TitanEmbedClient:
         *,
         region: str = DEFAULT_REGION,
         model_id: str = DEFAULT_EMBED_MODEL_ID,
-        dimensions: int = DEFAULT_EMBED_DIM,
+        dimensions: int = TITAN_EMBED_DIM,
         client: Any | None = None,
     ) -> None:
         if model_id != DEFAULT_EMBED_MODEL_ID:
             raise ValueError("Phase-1 embeddings must use amazon.titan-embed-text-v2:0")
-        if dimensions != DEFAULT_EMBED_DIM:
+        if dimensions != TITAN_EMBED_DIM:
             raise ValueError("Phase-1 embeddings must be 1024-d")
         self.region = region
         self.model_id = model_id
@@ -51,3 +51,6 @@ class TitanEmbedClient:
             return list(embedding)
 
         return call_with_backoff(_invoke, is_retriable=is_bedrock_throttling)
+
+    def embed_many(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed(text) for text in texts]

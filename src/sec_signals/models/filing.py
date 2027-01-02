@@ -42,6 +42,6 @@ class Chunk(BaseModel):
     @field_validator("embedding")
     @classmethod
     def _embedding_dim(cls, value: list[float] | None) -> list[float] | None:
-        if value is not None and len(value) != 1024:
-            raise ValueError("embedding must be 1024-d Titan V2 vector when present")
+        if value is not None and len(value) not in {384, 1024}:
+            raise ValueError("embedding must be a 384-d local or 1024-d Titan vector when present")
         return value

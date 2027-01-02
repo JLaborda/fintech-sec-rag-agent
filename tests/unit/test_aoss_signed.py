@@ -50,6 +50,19 @@ class _FakeSession:
         )
         if method == "HEAD":
             return _FakeResponse(None, status=200 if self.index_exists else 404)
+        if method == "GET" and url.rstrip("/").endswith("/_mapping"):
+            dimension = getattr(self, "mapping_dimension", 1024)
+            return _FakeResponse(
+                {
+                    "sec-10k-chunks": {
+                        "mappings": {
+                            "properties": {
+                                "embedding": {"type": "knn_vector", "dimension": dimension}
+                            }
+                        }
+                    }
+                }
+            )
         if method == "PUT" and "/_doc/" not in url and "_search" not in url:
             self.index_exists = True
             return _FakeResponse({"acknowledged": True})
@@ -158,6 +171,40 @@ def test_ensure_index_creates_knn_mapping_when_missing() -> None:
     assert body["settings"]["index.knn"] is True
     assert body["mappings"]["properties"]["embedding"]["type"] == "knn_vector"
     assert body["mappings"]["properties"]["embedding"]["dimension"] == 1024
+
+
+def test_ensure_index_creates_384_mapping_for_local_embeddings() -> None:
+    session = _FakeSession()
+    client = AossSignedClient(
+        endpoint="https://abc.eu-west-1.aoss.amazonaws.com",
+        region="eu-west-1",
+        credentials=_FakeCreds(),
+        http=session,
+        index_name="sec-10k-chunks",
+    )
+    client.ensure_index(dimension=384)
+    put_calls = [
+        c
+        for c in session.calls
+        if c["method"] == "PUT" and c["url"].endswith("/sec-10k-chunks")
+    ]
+    body = json.loads(put_calls[0]["data"].decode("utf-8"))
+    assert body["mappings"]["properties"]["embedding"]["dimension"] == 384
+
+
+def test_ensure_index_rejects_existing_1024_mapping_when_backend_is_384() -> None:
+    session = _FakeSession()
+    session.index_exists = True
+    session.mapping_dimension = 1024
+    client = AossSignedClient(
+        endpoint="https://abc.eu-west-1.aoss.amazonaws.com",
+        region="eu-west-1",
+        credentials=_FakeCreds(),
+        http=session,
+        index_name="sec-10k-chunks",
+    )
+    with pytest.raises(ValueError, match="1024"):
+        client.ensure_index(dimension=384)
 
 
 def test_build_aoss_client_keeps_refreshable_credentials(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from sec_signals.models.enums import DemoTicker, FactorId, FormType
 from sec_signals.models.filing import Chunk
+from sec_signals.retrieve.embedder import Embedder
 from sec_signals.retrieve.opensearch_client import OpenSearchClient
-from sec_signals.retrieve.titan_embed import TitanEmbedClient
 
 FACTOR_QUERIES: dict[FactorId, str] = {
     FactorId.REGULATORY_AND_LEGAL_RISK: "regulatory legal litigation compliance risk",
@@ -17,7 +17,7 @@ FACTOR_QUERIES: dict[FactorId, str] = {
 
 
 class FactorRetriever:
-    def __init__(self, embedder: TitanEmbedClient, search: OpenSearchClient) -> None:
+    def __init__(self, embedder: Embedder, search: OpenSearchClient) -> None:
         self._embedder = embedder
         self._search = search
 
