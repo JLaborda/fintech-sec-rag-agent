@@ -231,10 +231,15 @@ locals {
   })
 }
 
-resource "aws_iam_user_policy" "grok_verify" {
+# Inline user policies are capped at 2048 bytes. A managed policy allows 6144.
+resource "aws_iam_policy" "grok_verify" {
   name   = "grok-verify"
-  user   = aws_iam_user.grok_verify.name
   policy = local.grok_verify_policy
+}
+
+resource "aws_iam_user_policy_attachment" "grok_verify" {
+  user       = aws_iam_user.grok_verify.name
+  policy_arn = aws_iam_policy.grok_verify.arn
 }
 
 resource "aws_budgets_budget" "monthly" {
