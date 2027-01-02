@@ -9,6 +9,33 @@ from collections.abc import Callable
 DEFAULT_MAX_ATTEMPTS = 5
 DEFAULT_BASE_DELAY_SECONDS = 0.5
 
+# Bedrock / botocore throttle codes. Other errors must fail immediately.
+_BEDROCK_THROTTLE_CODES = frozenset(
+    {
+        "Throttling",
+        "ThrottlingException",
+        "ThrottledException",
+        "RequestThrottledException",
+        "TooManyRequestsException",
+        "RequestLimitExceeded",
+        "LimitExceededException",
+    }
+)
+
+
+def is_bedrock_throttling(exc: BaseException) -> bool:
+    """Return True only for Bedrock rate-limit / throttling failures."""
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        error = response.get("Error") or {}
+        code = error.get("Code")
+        if code in _BEDROCK_THROTTLE_CODES:
+            return True
+        status = (response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+        if status == 429:
+            return True
+    return type(exc).__name__ in _BEDROCK_THROTTLE_CODES
+
 
 def call_with_backoff[T](
     fn: Callable[[], T],
