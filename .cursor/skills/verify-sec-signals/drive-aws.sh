@@ -18,7 +18,7 @@ region="${AWS_DEFAULT_REGION:-${AWS_REGION:-eu-west-1}}"
 bucket="demo-sec-signals-lake"
 account="$(aws sts get-caller-identity --query Account --output text)"
 sm_arn="arn:aws:states:${region}:${account}:stateMachine:demo-index-emit"
-timeout_seconds="${VERIFY_TIME_BUDGET_SECONDS:-2700}"
+timeout_seconds="${VERIFY_TIME_BUDGET_SECONDS:-600}"
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 cik="0001403161"
@@ -47,6 +47,7 @@ PY
 aws s3 cp "$EVIDENCE_DIR/provenance.json" "s3://${bucket}/${prefix}/provenance.json" --region "$region"
 aws s3 cp fixtures/filings/sample_10k_snippet.txt "s3://${bucket}/${prefix}/primary.txt" --region "$region"
 printf '%s\n' "$prefix" >"$EVIDENCE_DIR/uploaded-prefix.txt"
+printf '%s\n' "$accession" >"$EVIDENCE_DIR/accession.txt"
 echo "$started_iso" >"$EVIDENCE_DIR/ingest-started.txt"
 
 deadline=$((SECONDS + timeout_seconds))
@@ -103,5 +104,42 @@ if detail["status"] != "SUCCEEDED":
     raise SystemExit(1)
 PY
 
-# Chunk count from AOSS is collected only after a successful execution.
-echo "AWS drive finished; collect AOSS chunk count and warehouse objects next."
+echo "== collect AOSS chunk count and lake signal JSON =="
+set +e
+python "$SKILL_DIR/verify_evidence.py" collect-aws \
+  --dir "$EVIDENCE_DIR" \
+  --accession "$accession" \
+  --ticker V \
+  --region "$region" \
+  --bucket "$bucket" \
+  --collection demo-chunks \
+  --execution-status "$status"
+collect_rc=$?
+set -e
+
+if [[ -f "$EVIDENCE_DIR/emission.json" ]]; then
+  sec-signals validate --file "$EVIDENCE_DIR/emission.json" | tee "$EVIDENCE_DIR/schema-cli.txt"
+  python "$SKILL_DIR/verify_evidence.py" validate-file --file "$EVIDENCE_DIR/emission.json" \
+    >"$EVIDENCE_DIR/schema-check.json"
+else
+  echo "emitted signal JSON was not downloaded" >&2
+  collect_rc=1
+fi
+
+python - <<PY
+import json
+from pathlib import Path
+evidence = Path("${EVIDENCE_DIR}")
+chunks = json.loads((evidence / "aoss-chunk-count.json").read_text(encoding="utf-8"))
+schema = json.loads((evidence / "schema-check.json").read_text(encoding="utf-8"))
+verdict = json.loads((evidence / "verdict.json").read_text(encoding="utf-8"))
+print(json.dumps({"chunks": chunks, "schema": schema, "verdict": verdict}, indent=2))
+if int(chunks.get("chunk_count") or 0) == 0:
+    raise SystemExit("AOSS chunk count for this accession is 0")
+if schema.get("ok") is not True:
+    raise SystemExit("emitted signal JSON failed validation")
+if verdict.get("ok") is not True:
+    raise SystemExit("AWS verdict is not ok")
+PY
+exit "$collect_rc"
+

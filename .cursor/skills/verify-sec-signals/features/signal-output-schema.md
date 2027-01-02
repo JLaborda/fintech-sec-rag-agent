@@ -23,7 +23,7 @@ Preconditions:
 
 - **Validate fixture.** Run `sec-signals validate --file fixtures/emissions/valid_ok_mix.json`. Exit code 0 and stdout contains `valid emission for V`.
 - **Helper check.** Run `python .cursor/skills/verify-sec-signals/verify_evidence.py validate-file --file fixtures/emissions/valid_ok_mix.json`. JSON field `ok` is true and `factor_count` is 5.
-- **Live emission.** After an AWS pipeline success, download the debug JSON if present and run the same validate command.
+- **Live emission.** After an AWS pipeline success, `drive-aws.sh` downloads the debug JSON and runs `sec-signals validate` on it. Validation failure fails the drive.
 - **Proof.** Keep `schema-check.json` and the terminal recording of the validate command.
 
 ## Gotchas

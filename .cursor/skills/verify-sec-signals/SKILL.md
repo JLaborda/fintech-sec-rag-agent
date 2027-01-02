@@ -74,7 +74,7 @@ Cost rules:
 - At most **one** `demo-index-emit` execution per verification run.
 - Use the smallest bundled fixture filing: `fixtures/filings/sample_10k_snippet.txt`.
 - Never run terraform. Never dispatch demo-cd.
-- Time budget: `VERIFY_TIME_BUDGET_SECONDS` (default 2700). If the execution is still `RUNNING` when the budget expires, `drive-aws.sh` calls `states:StopExecution` on **that** execution only.
+- Time budget: `VERIFY_TIME_BUDGET_SECONDS` (default 600). If the execution is still `RUNNING` when the budget expires, `drive-aws.sh` calls `states:StopExecution` on **that** execution only.
 
 The real user path for a cheap proof is not `sec-signals ingest --tickers V` (that downloads a full EDGAR 10-K). Upload the fixture the same way `write_raw_filing` does: provenance sidecar first, then the primary document under `raw/edgar/`. EventBridge starts `demo-index-emit`.
 
@@ -84,6 +84,8 @@ The real user path for a cheap proof is not `sec-signals ingest --tickers V` (th
 ```
 
 Do **not** also call `states:StartExecution` after the upload: that would be a second execution.
+
+After `SUCCEEDED`, `drive-aws.sh` collects read-only side effects: AOSS chunk count for this run's accession (SigV4 search on `sec-10k-chunks`) and the debug signal JSON under `signals/0.1.0/V/<accession>/`. It writes `aoss-chunk-count.json`, `emission.json`, `schema-check.json`, and `verdict.json`, runs `sec-signals validate` on the downloaded JSON, and fails when the chunk count is 0 or validation fails.
 
 Optional later CLI checks, still as `grok-verify`:
 
@@ -111,7 +113,7 @@ Record the terminal, render a GIF, and take a screenshot with `record.sh`. Save 
 .cursor/skills/verify-sec-signals/collect-evidence.sh "$EVIDENCE"
 ```
 
-Required files: `terminal.cast`, `terminal.gif`, `terminal.png`, `doctor.txt`, `verdict.json`. AWS runs also keep `sts-get-caller-identity.json`, `execution.json`, `execution-summary.json`, and schema-check output for any downloaded emission JSON.
+Required files: `terminal.cast`, `terminal.gif`, `terminal.png`, `doctor.txt`, `verdict.json`. AWS runs also keep `sts-get-caller-identity.json`, `execution.json`, `execution-summary.json`, `aoss-chunk-count.json`, `emission.json`, and schema-check output for the downloaded emission JSON.
 
 Every PR this agent opens gets an `## Evidence` section with links to those artifacts and a one-line verdict per acceptance criterion.
 
@@ -143,7 +145,7 @@ All helpers are executable and live in this directory:
 | `doctor.sh` | Read-only local + AWS readiness |
 | `record.sh` | asciinema record, `agg` GIF, ffmpeg PNG |
 | `drive-local.sh` | CLI validate + mocked integration tests |
-| `drive-aws.sh` | One fixture upload and one `demo-index-emit` wait |
+| `drive-aws.sh` | One fixture upload, one `demo-index-emit` wait, then AOSS/lake collection |
 | `collect-evidence.sh` | Summarize and copy evidence to `/opt/cursor/artifacts` |
 | `cleanup.sh` | Stop this run's processes; keep evidence |
 | `verify_evidence.py` | Schema check, AWS-tier gating, evidence summary |

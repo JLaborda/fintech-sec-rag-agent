@@ -88,3 +88,80 @@ def test_aws_tier_accepts_grok_verify() -> None:
     )
     assert status["aws_ready"] is True
     assert status["reason"] == "ok"
+
+
+def test_chunk_count_from_search_reads_total_and_hits() -> None:
+    evidence = _load()
+    assert evidence.chunk_count_from_search({"hits": {"total": 3, "hits": [{}, {}]}}) == 3
+    assert (
+        evidence.chunk_count_from_search(
+            {"hits": {"total": {"value": 4, "relation": "eq"}, "hits": [{}]}}
+        )
+        == 4
+    )
+    assert evidence.chunk_count_from_search({"hits": {"hits": [{}, {}, {}]}}) == 3
+    assert evidence.chunk_count_from_search({}) == 0
+
+
+def test_accession_chunk_search_body_filters_accession() -> None:
+    evidence = _load()
+    body = evidence.accession_chunk_search_body("verify-20270102T000000Z")
+    assert body["query"]["term"]["accession_number"] == "verify-20270102T000000Z"
+    assert body["size"] == 1000
+
+
+def test_collection_endpoint_from_batch_normalizes_https() -> None:
+    evidence = _load()
+    endpoint = evidence.collection_endpoint_from_batch(
+        {"collectionDetails": [{"collectionEndpoint": "abc.eu-west-1.aoss.amazonaws.com"}]}
+    )
+    assert endpoint == "https://abc.eu-west-1.aoss.amazonaws.com"
+
+
+def test_pick_debug_signal_key_prefers_pipeline_version() -> None:
+    evidence = _load()
+    expected = evidence.expected_debug_signal_key(
+        ticker="V",
+        accession_number="verify-1",
+    )
+    picked = evidence.pick_debug_signal_key(
+        ["signals/0.1.0/V/verify-1/other.json", expected],
+        ticker="V",
+        accession_number="verify-1",
+    )
+    assert picked == expected
+
+
+def test_pick_debug_signal_key_fails_when_missing() -> None:
+    evidence = _load()
+    with pytest.raises(ValueError, match="no debug signal JSON"):
+        evidence.pick_debug_signal_key([], ticker="V", accession_number="verify-1")
+
+
+def test_aws_side_effect_verdict_fails_on_zero_chunks_or_invalid_schema() -> None:
+    evidence = _load()
+    zero = evidence.aws_side_effect_verdict(
+        execution_status="SUCCEEDED",
+        chunk_count=0,
+        schema_ok=True,
+        accession_number="verify-1",
+        signal_key="signals/0.1.0/V/verify-1/0.1.0.json",
+    )
+    assert zero["ok"] is False
+    invalid = evidence.aws_side_effect_verdict(
+        execution_status="SUCCEEDED",
+        chunk_count=2,
+        schema_ok=False,
+        accession_number="verify-1",
+        signal_key="signals/0.1.0/V/verify-1/0.1.0.json",
+    )
+    assert invalid["ok"] is False
+    passed = evidence.aws_side_effect_verdict(
+        execution_status="SUCCEEDED",
+        chunk_count=2,
+        schema_ok=True,
+        accession_number="verify-1",
+        signal_key="signals/0.1.0/V/verify-1/0.1.0.json",
+    )
+    assert passed["ok"] is True
+    assert passed["aws_tier"] == "PASS"

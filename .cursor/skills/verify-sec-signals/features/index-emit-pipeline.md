@@ -24,9 +24,9 @@ Preconditions:
 
 - **Start.** Upload the fixture with `drive-aws.sh`. Do not call `states:StartExecution` after the upload.
 - **Wait.** `drive-aws.sh` lists executions and matches input key `raw/edgar/0001403161/verify-<stamp>/primary.txt`.
-- **Timeout.** If status stays `RUNNING` past `VERIFY_TIME_BUDGET_SECONDS` (default 2700), stop that execution only.
+- **Timeout.** If status stays `RUNNING` past `VERIFY_TIME_BUDGET_SECONDS` (default 600), stop that execution only.
 - **Local stand-in.** When AWS is unavailable, run `drive-local.sh`, which executes `tests/integration/test_ingest_index_emit.py`.
-- **Proof.** Save `execution.json` with ARN, status, start, and stop. Duration goes in `execution-summary.json`. After success, record the AOSS chunk count.
+- **Proof.** Save `execution.json` with ARN, status, start, and stop. Duration goes in `execution-summary.json`. After success, `drive-aws.sh` records the AOSS chunk count in `aoss-chunk-count.json` and fails if that count is 0.
 
 ## Gotchas
 
