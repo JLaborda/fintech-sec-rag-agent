@@ -143,6 +143,8 @@ def test_create_and_destroy_are_separate_jobs() -> None:
     create_block = text[create_at:destroy_at]
     assert "terraform destroy" not in create_block
     assert "demo-chunks" in destroy_block
+    assert '-var="aws_region=eu-west-1"' in destroy_block
+    assert "lambda_package_path" not in destroy_block
 
 
 def test_ci_workflow_stays_tests_only() -> None:

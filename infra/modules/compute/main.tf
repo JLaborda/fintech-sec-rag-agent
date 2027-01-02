@@ -53,7 +53,9 @@ variable "lambda_package_path" {
   default     = ""
 
   validation {
-    condition     = var.lambda_package_path == "" || fileexists(var.lambda_package_path)
+    # Ternary skips fileexists when the path is empty. Destroy uses the default "".
+    # `||` still evaluates fileexists(""), which fails because "." is a directory.
+    condition     = var.lambda_package_path == "" ? true : fileexists(var.lambda_package_path)
     error_message = "lambda_package_path is set but the zip file does not exist (refusing silent stub fallback)."
   }
 }

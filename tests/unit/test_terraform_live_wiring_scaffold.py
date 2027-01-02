@@ -26,6 +26,13 @@ def test_compute_has_api_gw_lambda_and_eventbridge_trigger() -> None:
     assert "raw/edgar/" in COMPUTE
 
 
+def test_lambda_package_path_validation_skips_fileexists_when_empty() -> None:
+    """Destroy runs with the default empty path; || still evaluates fileexists(\"\")."""
+    compute = (ROOT / "infra" / "modules" / "compute" / "main.tf").read_text(encoding="utf-8")
+    assert '|| fileexists(var.lambda_package_path)' not in compute
+    assert 'var.lambda_package_path == "" ? true : fileexists(var.lambda_package_path)' in compute
+
+
 def test_emit_lambda_uses_s3_package_when_zip_is_configured() -> None:
     """Real emit zip is ~68 MB; Lambda CreateFunction must read it from S3."""
     assert 'variable "lambda_s3_bucket"' in COMPUTE
