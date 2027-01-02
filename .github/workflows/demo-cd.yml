@@ -82,6 +82,7 @@ jobs:
         env:
           LAMBDA_ZIP_BUCKET: fintech-sec-rag-tfstate-084032333730
           LAMBDA_ZIP_KEY: demo/lambda/emit_lambda.zip
+          VERIFY_PRINCIPAL_ARN: ${{ vars.AWS_VERIFY_PRINCIPAL_ARN }}
         run: |
           set -euo pipefail
           terraform init -input=false
@@ -89,7 +90,8 @@ jobs:
             -var="aws_region=eu-west-1" \
             -var="lambda_package_path=${GITHUB_WORKSPACE}/dist/emit_lambda.zip" \
             -var="lambda_s3_bucket=${LAMBDA_ZIP_BUCKET}" \
-            -var="lambda_s3_key=${LAMBDA_ZIP_KEY}"
+            -var="lambda_s3_key=${LAMBDA_ZIP_KEY}" \
+            -var="verify_principal_arn=${VERIFY_PRINCIPAL_ARN}"
 
       - name: Build and push worker image
         working-directory: infra/envs/demo
