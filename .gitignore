@@ -25,6 +25,9 @@ mlruns/
 # Local data (do not commit corpora or embeddings by default)
 data/
 
+# Verification evidence stays on disk and in cloud-agent artifacts, not in git.
+verification-evidence/
+
 # OS / editor
 .DS_Store
 Thumbs.db
