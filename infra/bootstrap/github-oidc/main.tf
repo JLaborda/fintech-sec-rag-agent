@@ -168,6 +168,7 @@ data "aws_iam_policy_document" "deploy" {
     effect = "Allow"
     actions = [
       "ec2:DescribeVpcs",
+      "ec2:DescribeVpcAttribute",
       "ec2:DescribeSubnets",
       "ec2:DescribeAvailabilityZones",
       "ec2:DescribeSecurityGroups",
