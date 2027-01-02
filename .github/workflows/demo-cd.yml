@@ -99,9 +99,9 @@ jobs:
           registry="${repo%%/*}"
           aws ecr get-login-password --region eu-west-1 \
             | docker login --username AWS --password-stdin "$registry"
-          docker build -t "${repo}:latest" "$GITHUB_WORKSPACE"
+          docker build --platform linux/amd64 --provenance=false --sbom=false -t "${repo}:latest" "$GITHUB_WORKSPACE"
           docker push "${repo}:latest"
-          docker build -f "$GITHUB_WORKSPACE/Dockerfile.lambda" -t "${repo}:emit" "$GITHUB_WORKSPACE"
+          docker build --platform linux/amd64 --provenance=false --sbom=false -f "$GITHUB_WORKSPACE/Dockerfile.lambda" -t "${repo}:emit" "$GITHUB_WORKSPACE"
           docker push "${repo}:emit"
 
       # Zip Lambda cannot hold fastembed + the BGE model (unzipped size > 250 MiB).

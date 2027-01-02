@@ -98,6 +98,23 @@ def test_create_applies_demo_then_pushes_image_then_maybe_ingests_v() -> None:
     assert "${repo}:emit" in text
 
 
+def test_emit_lambda_image_build_omits_provenance_attestation() -> None:
+    """Lambda rejects an OCI index that carries a BuildKit provenance attestation."""
+    text = _read(WORKFLOW)
+    start = text.index("Build and push worker image")
+    end = text.index("Point emit Lambda at the local-embedding image")
+    step = text[start:end]
+    emit_line = next(line for line in step.splitlines() if "Dockerfile.lambda" in line)
+    worker_line = next(
+        line for line in step.splitlines() if "docker build" in line and "${repo}:latest" in line
+    )
+    for line in (worker_line, emit_line):
+        assert "--platform linux/amd64" in line
+        assert "--provenance=false" in line
+        assert "--sbom=false" in line
+    assert "docker push" in step
+
+
 def test_create_uploads_emit_zip_to_state_bucket_before_apply() -> None:
     """Direct CreateFunction upload fails above 50 MB; the zip must already be in S3."""
     text = _read(WORKFLOW)
