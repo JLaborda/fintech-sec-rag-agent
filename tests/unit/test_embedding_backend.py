@@ -151,6 +151,23 @@ def test_indexer_embeds_missing_vectors_in_one_batch() -> None:
     assert all(len(doc["embedding"]) == 384 for doc in store.docs)
 
 
+def test_fastembed_is_optional_and_local_client_import_is_lazy() -> None:
+    import tomllib
+    from pathlib import Path
+
+    from sec_signals.retrieve.embedder import LocalEmbedClient
+
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    deps = pyproject["project"]["dependencies"]
+    extras = pyproject["project"]["optional-dependencies"]
+    assert not any(item.startswith("fastembed") for item in deps)
+    assert any(item.startswith("fastembed") for item in extras["local-embed"])
+    client = LocalEmbedClient(local_files_only=True)
+    assert client._model is None
+
+
 def test_chunk_accepts_local_384_d_embedding() -> None:
     chunk = Chunk(
         chunk_id="c1",

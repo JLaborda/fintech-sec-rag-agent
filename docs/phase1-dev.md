@@ -20,6 +20,8 @@ See Spec Kit quickstart: [`specs/001-10k-signal-demo/quickstart.md`](../specs/00
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e '.[dev]'
+# Worker/Lambda images install the local embedding extra:
+# pip install -e '.[local-embed]'
 pytest tests/contract tests/unit -q
 ```
 

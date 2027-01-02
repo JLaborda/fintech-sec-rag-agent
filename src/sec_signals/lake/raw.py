@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import datetime, timezone
 from typing import Any
+
+PROVENANCE_WAIT_ATTEMPTS = 6
+PROVENANCE_WAIT_DELAY_SECONDS = 0.5
 
 
 def raw_object_prefix(cik: str, accession_number: str) -> str:
@@ -59,10 +63,39 @@ def write_raw_filing(
     return f"s3://{bucket}/{doc_key}"
 
 
-def load_provenance(s3_client: Any, bucket: str, cik: str, accession_number: str) -> dict[str, Any]:
+def _is_missing_object(exc: BaseException) -> bool:
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        code = str((response.get("Error") or {}).get("Code") or "")
+        status = (response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+        if code in {"NoSuchKey", "404", "NotFound"} or status == 404:
+            return True
+    return type(exc).__name__ in {"NoSuchKey", "404"} or "NoSuchKey" in str(exc)
+
+
+def load_provenance(
+    s3_client: Any,
+    bucket: str,
+    cik: str,
+    accession_number: str,
+    *,
+    attempts: int = PROVENANCE_WAIT_ATTEMPTS,
+    delay_seconds: float = PROVENANCE_WAIT_DELAY_SECONDS,
+) -> dict[str, Any]:
+    """Load the sidecar, waiting briefly if the primary-document event arrived first."""
     key = f"{raw_object_prefix(cik, accession_number)}/provenance.json"
-    body = s3_client.get_object(Bucket=bucket, Key=key)["Body"].read()
-    return json.loads(body)
+    last_exc: BaseException | None = None
+    for attempt in range(1, max(1, attempts) + 1):
+        try:
+            body = s3_client.get_object(Bucket=bucket, Key=key)["Body"].read()
+            return json.loads(body)
+        except Exception as exc:  # noqa: BLE001 — retry only a missing sidecar
+            last_exc = exc
+            if not _is_missing_object(exc) or attempt >= attempts:
+                raise
+            time.sleep(delay_seconds)
+    assert last_exc is not None
+    raise last_exc
 
 
 def load_primary_text(

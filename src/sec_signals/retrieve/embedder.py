@@ -65,7 +65,12 @@ class LocalEmbedClient:
 
     def _load_model(self) -> Any:
         if self._model is None:
-            from fastembed import TextEmbedding
+            try:
+                from fastembed import TextEmbedding
+            except ImportError as exc:
+                raise ImportError(
+                    "local embeddings require the optional extra: pip install '.[local-embed]'"
+                ) from exc
 
             self._model = TextEmbedding(
                 model_name=self.model_name,

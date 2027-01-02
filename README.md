@@ -27,6 +27,8 @@ Developer notes: [`docs/phase1-dev.md`](docs/phase1-dev.md) · Quickstart: [`spe
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e '.[dev]'
+# Local embeddings extra, used by the worker and Lambda images:
+# pip install -e '.[local-embed]'
 pytest tests/contract tests/unit -q
 ```
 

@@ -235,9 +235,11 @@ def test_worker_image_bakes_local_embedding_model() -> None:
     assert "BAAI/bge-small-en-v1.5" in text
     assert "FASTEMBED_CACHE_PATH" in text
     assert "local_files_only" in text
+    assert ".[local-embed]" in text
     lambda_docker = _read(ROOT / "Dockerfile.lambda")
     assert "BAAI/bge-small-en-v1.5" in lambda_docker
     assert "handlers.lambda_handler" in lambda_docker
+    assert ".[local-embed]" in lambda_docker
 
 
 def test_e2e_doc_describes_dispatch_and_keeps_manual_fallback() -> None:
