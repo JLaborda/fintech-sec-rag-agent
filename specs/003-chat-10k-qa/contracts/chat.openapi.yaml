@@ -1,0 +1,124 @@
+openapi: 3.1.0
+info:
+  title: Cited 10-K Chat API
+  version: 0.1.0
+  description: |
+    Demo chat over one indexed 10-K or 10-K/A. Answers use filing text only.
+    Warehouse signals are out of scope. Research / decision-support only — not investment advice.
+servers:
+  - url: https://{chat_host}
+    description: Demo chat service on ECS Fargate (eu-west-1)
+    variables:
+      chat_host:
+        default: example.local
+paths:
+  /v1/chat:
+    post:
+      operationId: askFilingChat
+      summary: Ask one question about one selected filing
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: Grounded answer or explicit insufficient evidence
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatReply"
+        "400":
+          description: Invalid ticker, empty question, or missing accession
+        "401":
+          description: Missing or wrong demo key
+        "404":
+          description: Selected filing is not indexed
+  /:
+    get:
+      operationId: chatUi
+      summary: Chat UI shell
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: HTML chat UI
+        "401":
+          description: Missing or wrong demo key
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+  schemas:
+    ChatTurn:
+      type: object
+      additionalProperties: false
+      required: [role, text]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        text:
+          type: string
+          minLength: 1
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [ticker, accession_number, question]
+      properties:
+        ticker:
+          type: string
+          enum: [V, MA, PYPL, XYZ, COIN]
+        accession_number:
+          type: string
+          minLength: 1
+        question:
+          type: string
+          minLength: 1
+        history:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/ChatTurn"
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [chunk_id, section, item, quote, source_chunk]
+      properties:
+        chunk_id:
+          type: string
+          minLength: 1
+        section:
+          type: string
+          minLength: 1
+        item:
+          type: string
+          minLength: 1
+        quote:
+          type: string
+          minLength: 1
+        source_chunk:
+          type: string
+          minLength: 1
+    ChatReply:
+      type: object
+      additionalProperties: false
+      required: [status, answer, citations, disclaimer]
+      properties:
+        status:
+          type: string
+          enum: [grounded, insufficient_evidence, filing_unavailable]
+        answer:
+          type: string
+          minLength: 1
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Citation"
+        disclaimer:
+          type: string
