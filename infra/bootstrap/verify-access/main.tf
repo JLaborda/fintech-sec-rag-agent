@@ -41,11 +41,6 @@ provider "aws" {
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
 
-# Collection IDs are generated; look up demo-chunks so APIAccessAll stays on that ARN.
-data "aws_opensearchserverless_collection" "chunks" {
-  name = var.aoss_collection_name
-}
-
 locals {
   account_id = data.aws_caller_identity.current.account_id
   partition  = data.aws_partition.current.partition
@@ -77,6 +72,9 @@ locals {
     for dest in local.haiku_destination_regions :
     "arn:${local.partition}:bedrock:${dest}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
   ]
+
+  # Collection IDs change on every demo recreate; name-scope APIAccessAll instead.
+  aoss_collection_arn = "arn:${local.partition}:aoss:${local.region}:${local.account_id}:collection/*"
 }
 
 resource "aws_iam_user" "grok_verify" {
@@ -87,174 +85,156 @@ resource "aws_iam_user" "grok_verify" {
   }
 }
 
-data "aws_iam_policy_document" "grok_verify" {
-  statement {
-    sid    = "StartDemoIndexEmit"
-    effect = "Allow"
-    actions = [
-      "states:StartExecution",
+# jsonencode keeps the rendered policy inspectable under terraform test mock_provider.
+# aws_iam_policy_document.json is a computed attribute and is mocked as a random string.
+locals {
+  grok_verify_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "StartDemoIndexEmit"
+        Effect   = "Allow"
+        Action   = ["states:StartExecution"]
+        Resource = [local.state_machine_arn]
+      },
+      {
+        Sid    = "DescribeDemoStateMachine"
+        Effect = "Allow"
+        Action = [
+          "states:DescribeStateMachine",
+          "states:ListExecutions",
+        ]
+        Resource = [local.state_machine_arn]
+      },
+      {
+        Sid    = "InspectDemoExecutions"
+        Effect = "Allow"
+        Action = [
+          "states:DescribeExecution",
+          "states:GetExecutionHistory",
+          "states:StopExecution",
+        ]
+        Resource = [local.execution_arn]
+      },
+      {
+        Sid      = "DescribeDemoLogGroups"
+        Effect   = "Allow"
+        Action   = ["logs:Describe*"]
+        Resource = ["*"]
+      },
+      {
+        Sid    = "ReadDemoLogs"
+        Effect = "Allow"
+        Action = [
+          "logs:Get*",
+          "logs:FilterLogEvents",
+          "logs:StartQuery",
+          "logs:GetQueryResults",
+        ]
+        Resource = [
+          local.pipeline_log_arn,
+          "${local.pipeline_log_arn}:*",
+          local.lambda_log_arn,
+          "${local.lambda_log_arn}:*",
+        ]
+      },
+      {
+        Sid      = "ListLakeBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = [local.lake_bucket_arn]
+      },
+      {
+        Sid      = "ReadLakeObjects"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject"]
+        Resource = ["${local.lake_bucket_arn}/*"]
+      },
+      {
+        Sid      = "PutRawEdgarObjects"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject"]
+        Resource = ["${local.lake_bucket_arn}/raw/edgar/*"]
+      },
+      {
+        Sid      = "InvokeTitanEmbed"
+        Effect   = "Allow"
+        Action   = ["bedrock:InvokeModel"]
+        Resource = [local.titan_model_arn]
+      },
+      {
+        Sid      = "InvokeHaikuEuProfile"
+        Effect   = "Allow"
+        Action   = ["bedrock:InvokeModel"]
+        Resource = concat([local.haiku_profile_arn], local.haiku_foundation_arns)
+      },
+      {
+        Sid      = "AossDataPlane"
+        Effect   = "Allow"
+        Action   = ["aoss:APIAccessAll"]
+        Resource = [local.aoss_collection_arn]
+        Condition = {
+          StringEquals = {
+            "aoss:collection" = var.aoss_collection_name
+          }
+        }
+      },
+      {
+        Sid    = "AossDescribeCollections"
+        Effect = "Allow"
+        Action = [
+          "aoss:ListCollections",
+          "aoss:BatchGetCollection",
+        ]
+        Resource = ["*"]
+      },
+      {
+        Sid    = "ReadEmitLambda"
+        Effect = "Allow"
+        Action = [
+          "lambda:Get*",
+          "lambda:List*",
+        ]
+        Resource = [
+          local.emit_lambda_arn,
+          "${local.emit_lambda_arn}:*",
+        ]
+      },
+      {
+        Sid    = "ReadWorkerRepository"
+        Effect = "Allow"
+        Action = [
+          "ecr:Describe*",
+          "ecr:List*",
+        ]
+        Resource = [local.worker_repo_arn]
+      },
+      {
+        Sid    = "DenyDestructiveAndPrivileged"
+        Effect = "Deny"
+        Action = [
+          "iam:*",
+          "sts:AssumeRole",
+          "organizations:*",
+          "ec2:*",
+          "ecs:RunTask",
+          "ecs:CreateService",
+          "ecs:UpdateService",
+          "sagemaker:*",
+          "aoss:CreateCollection",
+          "aoss:DeleteCollection",
+          "*:Delete*",
+        ]
+        Resource = ["*"]
+      },
     ]
-    resources = [local.state_machine_arn]
-  }
-
-  statement {
-    sid    = "DescribeDemoStateMachine"
-    effect = "Allow"
-    actions = [
-      "states:DescribeStateMachine",
-      "states:ListExecutions",
-    ]
-    resources = [local.state_machine_arn]
-  }
-
-  statement {
-    sid    = "InspectDemoExecutions"
-    effect = "Allow"
-    actions = [
-      "states:DescribeExecution",
-      "states:GetExecutionHistory",
-      "states:StopExecution",
-    ]
-    resources = [local.execution_arn]
-  }
-
-  statement {
-    sid    = "DescribeDemoLogGroups"
-    effect = "Allow"
-    actions = [
-      "logs:Describe*",
-    ]
-    resources = ["*"]
-  }
-
-  statement {
-    sid    = "ReadDemoLogs"
-    effect = "Allow"
-    actions = [
-      "logs:Get*",
-      "logs:FilterLogEvents",
-      "logs:StartQuery",
-      "logs:GetQueryResults",
-    ]
-    resources = [
-      local.pipeline_log_arn,
-      "${local.pipeline_log_arn}:*",
-      local.lambda_log_arn,
-      "${local.lambda_log_arn}:*",
-    ]
-  }
-
-  statement {
-    sid    = "ListLakeBucket"
-    effect = "Allow"
-    actions = [
-      "s3:ListBucket",
-    ]
-    resources = [local.lake_bucket_arn]
-  }
-
-  statement {
-    sid    = "ReadLakeObjects"
-    effect = "Allow"
-    actions = [
-      "s3:GetObject",
-    ]
-    resources = ["${local.lake_bucket_arn}/*"]
-  }
-
-  statement {
-    sid    = "PutRawEdgarObjects"
-    effect = "Allow"
-    actions = [
-      "s3:PutObject",
-    ]
-    resources = ["${local.lake_bucket_arn}/raw/edgar/*"]
-  }
-
-  statement {
-    sid    = "InvokeTitanEmbed"
-    effect = "Allow"
-    actions = [
-      "bedrock:InvokeModel",
-    ]
-    resources = [local.titan_model_arn]
-  }
-
-  statement {
-    sid    = "InvokeHaikuEuProfile"
-    effect = "Allow"
-    actions = [
-      "bedrock:InvokeModel",
-    ]
-    resources = concat([local.haiku_profile_arn], local.haiku_foundation_arns)
-  }
-
-  statement {
-    sid    = "AossDataPlane"
-    effect = "Allow"
-    actions = [
-      "aoss:APIAccessAll",
-    ]
-    resources = [data.aws_opensearchserverless_collection.chunks.arn]
-  }
-
-  statement {
-    sid    = "AossDescribeCollections"
-    effect = "Allow"
-    actions = [
-      "aoss:ListCollections",
-      "aoss:BatchGetCollection",
-    ]
-    resources = ["*"]
-  }
-
-  statement {
-    sid    = "ReadEmitLambda"
-    effect = "Allow"
-    actions = [
-      "lambda:Get*",
-      "lambda:List*",
-    ]
-    resources = [
-      local.emit_lambda_arn,
-      "${local.emit_lambda_arn}:*",
-    ]
-  }
-
-  statement {
-    sid    = "ReadWorkerRepository"
-    effect = "Allow"
-    actions = [
-      "ecr:Describe*",
-      "ecr:List*",
-    ]
-    resources = [local.worker_repo_arn]
-  }
-
-  statement {
-    sid    = "DenyDestructiveAndPrivileged"
-    effect = "Deny"
-    actions = [
-      "iam:*",
-      "sts:AssumeRole",
-      "organizations:*",
-      "ec2:*",
-      "ecs:RunTask",
-      "ecs:CreateService",
-      "ecs:UpdateService",
-      "sagemaker:*",
-      "aoss:CreateCollection",
-      "aoss:DeleteCollection",
-      "*:Delete*",
-    ]
-    resources = ["*"]
-  }
+  })
 }
 
 resource "aws_iam_user_policy" "grok_verify" {
   name   = "grok-verify"
   user   = aws_iam_user.grok_verify.name
-  policy = data.aws_iam_policy_document.grok_verify.json
+  policy = local.grok_verify_policy
 }
 
 resource "aws_budgets_budget" "monthly" {
