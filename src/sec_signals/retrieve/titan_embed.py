@@ -8,6 +8,7 @@ from typing import Any
 import boto3
 
 from sec_signals.config import DEFAULT_EMBED_DIM, DEFAULT_EMBED_MODEL_ID, DEFAULT_REGION
+from sec_signals.retrieve.retry import call_with_backoff, is_bedrock_throttling
 
 
 class TitanEmbedClient:
@@ -34,14 +35,19 @@ class TitanEmbedClient:
             "dimensions": self.dimensions,
             "normalize": True,
         }
-        response = self._client.invoke_model(
-            modelId=self.model_id,
-            contentType="application/json",
-            accept="application/json",
-            body=json.dumps(body).encode("utf-8"),
-        )
-        payload = json.loads(response["body"].read())
-        embedding = payload["embedding"]
-        if len(embedding) != self.dimensions:
-            raise ValueError(f"expected {self.dimensions}-d embedding")
-        return list(embedding)
+        encoded = json.dumps(body).encode("utf-8")
+
+        def _invoke() -> list[float]:
+            response = self._client.invoke_model(
+                modelId=self.model_id,
+                contentType="application/json",
+                accept="application/json",
+                body=encoded,
+            )
+            payload = json.loads(response["body"].read())
+            embedding = payload["embedding"]
+            if len(embedding) != self.dimensions:
+                raise ValueError(f"expected {self.dimensions}-d embedding")
+            return list(embedding)
+
+        return call_with_backoff(_invoke, is_retriable=is_bedrock_throttling)
