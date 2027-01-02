@@ -1,0 +1,19 @@
+FROM public.ecr.aws/lambda/python:3.12
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FASTEMBED_CACHE_PATH=${LAMBDA_TASK_ROOT}/fastembed_cache \
+    SEC_SIGNALS_EMBEDDINGS=local
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+COPY src/sec_signals/api/handlers.py ${LAMBDA_TASK_ROOT}/handlers.py
+
+RUN pip install --upgrade pip && pip install . \
+    && python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5', cache_dir='${FASTEMBED_CACHE_PATH}')" \
+    && python -c "from fastembed import TextEmbedding; TextEmbedding(model_name='BAAI/bge-small-en-v1.5', cache_dir='${FASTEMBED_CACHE_PATH}', local_files_only=True)"
+
+ENV HF_HUB_OFFLINE=1 \
+    SEC_SIGNALS_EMBED_LOCAL_FILES_ONLY=1
+
+CMD ["handlers.lambda_handler"]

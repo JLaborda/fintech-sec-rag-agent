@@ -72,6 +72,12 @@ variable "lambda_s3_key" {
   default     = ""
 }
 
+variable "lambda_image_uri" {
+  type        = string
+  description = "Emit Lambda container image URI. When set, Lambda uses the image so local embeddings match the Fargate worker."
+  default     = ""
+}
+
 variable "demo_api_key" {
   type        = string
   description = "x-api-key for secondary batch emit. Empty generates a SecureString in SSM."
@@ -87,8 +93,19 @@ variable "llm_model_id" {
 
 variable "embed_model_id" {
   type        = string
-  description = "Bedrock embedding model id (SEC_SIGNALS_EMBED_MODEL_ID)."
+  description = "Bedrock embedding model id (SEC_SIGNALS_EMBED_MODEL_ID). Used only when embeddings_backend is titan."
   default     = "amazon.titan-embed-text-v2:0"
+}
+
+variable "embeddings_backend" {
+  type        = string
+  description = "Embedding backend for index and retrieve (SEC_SIGNALS_EMBEDDINGS): local or titan."
+  default     = "local"
+
+  validation {
+    condition     = contains(["local", "titan"], var.embeddings_backend)
+    error_message = "embeddings_backend must be local or titan."
+  }
 }
 
 variable "vpc_subnet_ids" {
@@ -290,6 +307,7 @@ locals {
   image_uri             = var.container_image != "" ? var.container_image : "${aws_ecr_repository.worker.repository_url}:latest"
   lambda_zip_configured = var.lambda_package_path != ""
   lambda_use_s3         = local.lambda_zip_configured && var.lambda_s3_bucket != "" && var.lambda_s3_key != ""
+  lambda_use_image      = var.lambda_image_uri != ""
   fargate_subnet_ids    = length(var.vpc_subnet_ids) > 0 ? var.vpc_subnet_ids : data.aws_subnets.default[0].ids
 }
 
@@ -321,6 +339,10 @@ resource "aws_ecs_task_definition" "index_emit" {
         { name = "SEC_SIGNALS_AOSS_COLLECTION", value = var.aoss_collection_name },
         { name = "SEC_SIGNALS_LLM_MODEL_ID", value = var.llm_model_id },
         { name = "SEC_SIGNALS_EMBED_MODEL_ID", value = var.embed_model_id },
+        { name = "SEC_SIGNALS_EMBEDDINGS", value = var.embeddings_backend },
+        { name = "FASTEMBED_CACHE_PATH", value = "/opt/fastembed" },
+        { name = "HF_HUB_OFFLINE", value = "1" },
+        { name = "SEC_SIGNALS_EMBED_LOCAL_FILES_ONLY", value = "1" },
       ]
       logConfiguration = {
         logDriver = "awslogs"
@@ -441,12 +463,18 @@ resource "aws_sfn_state_machine" "index_emit" {
             ]
           }
         }
-        # Provenance race / transient ECS failures: retry with backoff before failing.
+        # Retry only transient ECS launch failures. App errors (States.TaskFailed)
+        # must not relaunch the whole Fargate task.
         Retry = [
           {
-            ErrorEquals     = ["States.ALL"]
+            ErrorEquals = [
+              "AmazonECS.Unknown",
+              "ECS.AmazonECSException",
+              "ECS.ServerException",
+              "ECS.SdkClientException"
+            ]
             IntervalSeconds = 15
-            MaxAttempts     = 4
+            MaxAttempts     = 1
             BackoffRate     = 2
           }
         ]
@@ -534,23 +562,29 @@ data "archive_file" "emit_lambda_stub" {
 resource "aws_lambda_function" "emit" {
   function_name    = "${var.name_prefix}-emit"
   role             = aws_iam_role.emit_lambda.arn
-  handler          = local.lambda_zip_configured ? "handlers.lambda_handler" : "lambda_stub_handler.lambda_handler"
-  runtime          = "python3.12"
-  filename         = local.lambda_use_s3 ? null : data.archive_file.emit_lambda_stub.output_path
-  s3_bucket        = local.lambda_use_s3 ? var.lambda_s3_bucket : null
-  s3_key           = local.lambda_use_s3 ? var.lambda_s3_key : null
-  source_code_hash = local.lambda_zip_configured ? filebase64sha256(var.lambda_package_path) : data.archive_file.emit_lambda_stub.output_base64sha256
-  timeout          = 120
-  memory_size      = 1024
+  package_type     = local.lambda_use_image ? "Image" : "Zip"
+  image_uri        = local.lambda_use_image ? var.lambda_image_uri : null
+  handler          = local.lambda_use_image ? null : (local.lambda_zip_configured ? "handlers.lambda_handler" : "lambda_stub_handler.lambda_handler")
+  runtime          = local.lambda_use_image ? null : "python3.12"
+  filename         = local.lambda_use_image || local.lambda_use_s3 ? null : data.archive_file.emit_lambda_stub.output_path
+  s3_bucket        = local.lambda_use_image || !local.lambda_use_s3 ? null : var.lambda_s3_bucket
+  s3_key           = local.lambda_use_image || !local.lambda_use_s3 ? null : var.lambda_s3_key
+  source_code_hash = local.lambda_use_image ? null : (local.lambda_zip_configured ? filebase64sha256(var.lambda_package_path) : data.archive_file.emit_lambda_stub.output_base64sha256)
+  timeout          = 180
+  memory_size      = 2048
   environment {
     variables = {
-      SEC_SIGNALS_RAW_BUCKET      = var.lake_bucket
-      SEC_SIGNALS_AOSS_ENDPOINT   = var.aoss_endpoint
-      SEC_SIGNALS_AOSS_COLLECTION = var.aoss_collection_name
-      SEC_SIGNALS_LLM_MODEL_ID    = var.llm_model_id
-      SEC_SIGNALS_EMBED_MODEL_ID  = var.embed_model_id
-      DEMO_API_KEY                = local.demo_api_key
-      DEMO_REQUIRE_API_KEY        = "true"
+      SEC_SIGNALS_RAW_BUCKET             = var.lake_bucket
+      SEC_SIGNALS_AOSS_ENDPOINT          = var.aoss_endpoint
+      SEC_SIGNALS_AOSS_COLLECTION        = var.aoss_collection_name
+      SEC_SIGNALS_LLM_MODEL_ID           = var.llm_model_id
+      SEC_SIGNALS_EMBED_MODEL_ID         = var.embed_model_id
+      SEC_SIGNALS_EMBEDDINGS             = var.embeddings_backend
+      FASTEMBED_CACHE_PATH               = "/var/task/fastembed_cache"
+      HF_HUB_OFFLINE                     = "1"
+      SEC_SIGNALS_EMBED_LOCAL_FILES_ONLY = "1"
+      DEMO_API_KEY                       = local.demo_api_key
+      DEMO_REQUIRE_API_KEY               = "true"
     }
   }
   tags = var.tags

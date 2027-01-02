@@ -101,6 +101,25 @@ jobs:
             | docker login --username AWS --password-stdin "$registry"
           docker build -t "${repo}:latest" "$GITHUB_WORKSPACE"
           docker push "${repo}:latest"
+          docker build -f "$GITHUB_WORKSPACE/Dockerfile.lambda" -t "${repo}:emit" "$GITHUB_WORKSPACE"
+          docker push "${repo}:emit"
+
+      # Zip Lambda cannot hold fastembed + the BGE model (unzipped size > 250 MiB).
+      # Point emit at the baked image so retrieve uses the same local backend as indexing.
+      - name: Point emit Lambda at the local-embedding image
+        working-directory: infra/envs/demo
+        env:
+          LAMBDA_ZIP_BUCKET: fintech-sec-rag-tfstate-084032333730
+          LAMBDA_ZIP_KEY: demo/lambda/emit_lambda.zip
+        run: |
+          set -euo pipefail
+          repo="$(terraform output -raw ecr_repository_url)"
+          terraform apply -input=false -auto-approve \
+            -var="aws_region=eu-west-1" \
+            -var="lambda_package_path=${GITHUB_WORKSPACE}/dist/emit_lambda.zip" \
+            -var="lambda_s3_bucket=${LAMBDA_ZIP_BUCKET}" \
+            -var="lambda_s3_key=${LAMBDA_ZIP_KEY}" \
+            -var="lambda_image_uri=${repo}:emit"
 
       - name: Upload latest V 10-K only if the raw lake is empty
         id: ingest

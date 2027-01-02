@@ -69,6 +69,20 @@ def test_build_runtime_wires_clients(monkeypatch: pytest.MonkeyPatch) -> None:
         "bedrock-runtime": fake_bedrock_client,
     }[service](**kw))
     monkeypatch.setattr("sec_signals.aws.runtime.build_aoss_client", fake_aoss)
+    class _FakeEmbedder:
+        def __init__(self, dimensions: int) -> None:
+            self.dimensions = dimensions
+
+        def embed(self, text: str) -> list[float]:
+            return [0.0] * self.dimensions
+
+        def embed_many(self, texts: list[str]) -> list[list[float]]:
+            return [[0.0] * self.dimensions for _ in texts]
+
+    monkeypatch.setattr(
+        "sec_signals.aws.runtime.build_embedder",
+        lambda cfg, **kwargs: _FakeEmbedder(cfg.embed_dimensions),
+    )
 
     runtime = build_runtime(settings)
     assert isinstance(runtime, RuntimeClients)

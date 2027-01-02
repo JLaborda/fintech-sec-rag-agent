@@ -83,5 +83,8 @@ def test_demo_wires_modules_and_outputs() -> None:
 
 def test_dockerfile_and_lambda_packager_exist() -> None:
     assert (ROOT / "Dockerfile").exists()
+    assert (ROOT / "Dockerfile.lambda").exists()
     assert (ROOT / "scripts" / "package_emit_lambda.sh").exists()
+    assert 'variable "lambda_image_uri"' in COMPUTE
+    assert 'package_type     = local.lambda_use_image ? "Image" : "Zip"' in COMPUTE
     assert (ROOT / "docs" / "phase1-e2e-aws.md").exists()

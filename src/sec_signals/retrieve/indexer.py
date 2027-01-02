@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from sec_signals.models.filing import Chunk
-from sec_signals.retrieve.titan_embed import TitanEmbedClient
+from sec_signals.retrieve.embedder import Embedder
 
 
 class SearchIndexerClient(Protocol):
@@ -17,7 +17,7 @@ class ChunkIndexer:
     def __init__(
         self,
         *,
-        embedder: TitanEmbedClient,
+        embedder: Embedder,
         client: SearchIndexerClient,
         index_name: str = "sec-10k-chunks",
     ) -> None:
@@ -26,9 +26,22 @@ class ChunkIndexer:
         self.index_name = index_name
 
     def upsert_chunks(self, chunks: list[Chunk]) -> int:
+        pending_indexes = [i for i, chunk in enumerate(chunks) if chunk.embedding is None]
+        pending_texts = [chunks[i].text for i in pending_indexes]
+        if pending_texts:
+            if hasattr(self._embedder, "embed_many"):
+                vectors = self._embedder.embed_many(pending_texts)
+            else:
+                vectors = [self._embedder.embed(text) for text in pending_texts]
+            if len(vectors) != len(pending_texts):
+                raise ValueError("embedder returned a different number of vectors than chunks")
+        else:
+            vectors = []
+
+        assigned = {index: vector for index, vector in zip(pending_indexes, vectors, strict=True)}
         count = 0
-        for chunk in chunks:
-            embedding = chunk.embedding or self._embedder.embed(chunk.text)
+        for i, chunk in enumerate(chunks):
+            embedding = chunk.embedding if chunk.embedding is not None else assigned[i]
             body = {
                 "chunk_id": chunk.chunk_id,
                 "ticker": chunk.ticker.value,

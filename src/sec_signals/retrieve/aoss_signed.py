@@ -14,7 +14,7 @@ from botocore.awsrequest import AWSRequest
 
 DEFAULT_TIMEOUT: tuple[float, float] = (3.05, 60.0)
 DEFAULT_INDEX_NAME = "sec-10k-chunks"
-DEFAULT_EMBED_DIM = 1024
+DEFAULT_EMBED_DIM = 384
 
 
 class CredentialsLike(Protocol):
@@ -124,10 +124,31 @@ class AossSignedClient:
             return {"status_code": status}
         return json.loads(text)
 
+    def _existing_embedding_dimension(self) -> int | None:
+        mapping = self._signed_request("GET", f"/{self.index_name}/_mapping")
+        index_body = mapping.get(self.index_name) or next(iter(mapping.values()), {})
+        properties = ((index_body.get("mappings") or {}).get("properties") or {})
+        embedding = properties.get("embedding") or {}
+        dimension = embedding.get("dimension")
+        return int(dimension) if dimension is not None else None
+
     def ensure_index(self, *, dimension: int = DEFAULT_EMBED_DIM) -> None:
-        """Create sec-10k-chunks with knn_vector mapping when missing."""
+        """Create sec-10k-chunks with knn_vector mapping when missing.
+
+        An existing index keeps its mapping. Demo-cd create builds a fresh
+        collection, so the first worker run writes the backend dimension.
+        A leftover 1024-d Titan index cannot accept 384-d local vectors.
+        """
         head = self._signed_request("HEAD", f"/{self.index_name}", allow_404=True)
         if head.get("status_code") != 404:
+            existing = self._existing_embedding_dimension()
+            if existing is not None and existing != dimension:
+                raise ValueError(
+                    f"AOSS index {self.index_name} is {existing}-d but the current "
+                    f"embedding backend needs {dimension}-d. demo-cd create starts a "
+                    "fresh collection; otherwise delete the index or collection and "
+                    "reindex from the lake."
+                )
             return
         body = {
             "settings": {"index.knn": True},

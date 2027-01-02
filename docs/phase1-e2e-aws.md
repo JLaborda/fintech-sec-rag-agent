@@ -59,10 +59,10 @@ The manual sequence below stays available as a fallback. After the backend exist
 |------|-------|
 | `terraform apply` in `infra/envs/demo` | AWS credentials + permissions for S3, AOSS, ECS/ECR, SFN, Lambda, API GW, IAM, EventBridge, Glue, Athena |
 | Bedrock Converse Haiku 4.5 | Model access for `eu.anthropic.claude-haiku-4-5-20251001-v1:0` |
-| Titan embeddings | Model access for `amazon.titan-embed-text-v2:0` |
+| Embeddings | Default local BGE in the worker image. Titan model access for `amazon.titan-embed-text-v2:0` only when `SEC_SIGNALS_EMBEDDINGS=titan` |
 | `sec-signals ingest` | `SEC_EDGAR_USER_AGENT`, `SEC_SIGNALS_RAW_BUCKET`, network to `data.sec.gov` / `www.sec.gov` |
 | Primary path Fargate | Docker image pushed to ECR (`docker build` + `docker push` to `ecr_repository_url`) |
-| Secondary Lambda API | `scripts/package_emit_lambda.sh` → upload the zip to `s3://fintech-sec-rag-tfstate-084032333730/demo/lambda/emit_lambda.zip` → pass `lambda_package_path`, `lambda_s3_bucket`, and `lambda_s3_key`; callers need IAM `execute-api:Invoke` + `DEMO_API_KEY` from SSM output `demo_api_key_ssm_parameter` |
+| Secondary Lambda API | First apply can still use the zip/stub. Local embeddings need `Dockerfile.lambda` pushed as `:emit` and `lambda_image_uri`, because the zip cannot hold fastembed plus the BGE model under the 250 MiB unzipped limit. Callers need IAM `execute-api:Invoke` + `DEMO_API_KEY` from SSM output `demo_api_key_ssm_parameter` |
 | AOSS data plane | Terraform data-access policy principals (Fargate + Lambda roles) + `aoss:APIAccessAll` |
 | Athena verification | Glue table + workgroup from TF outputs |
 

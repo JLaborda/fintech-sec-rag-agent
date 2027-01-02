@@ -8,11 +8,11 @@ AWS-native Phase-1 **SEC 10-K / 10-K/A** qualitative signal generator for demo t
 |---------|--------|
 | Region | `eu-west-1` |
 | LLM | Bedrock Converse Claude Haiku 4.5 — `eu.anthropic.claude-haiku-4-5-20251001-v1:0` |
-| Embeddings | Titan Text Embeddings V2 — `amazon.titan-embed-text-v2:0` (1024-d) |
+| Embeddings | Local `BAAI/bge-small-en-v1.5` via fastembed (384-d, default). Titan Text Embeddings V2 remains available with `SEC_SIGNALS_EMBEDDINGS=titan` (1024-d). Index and query must use the same backend. |
 | Vector (RAG only) | OpenSearch Serverless |
 | Durable signals | S3 curated Parquet + Glue + Athena |
 | Primary path | S3 raw landing → Step Functions / Fargate (index + emit + warehouse) |
-| Secondary | CLI / API Gateway Lambda re-emit / debug / backfill |
+| Secondary | CLI / API Gateway Lambda re-emit / debug / backfill (Lambda image uses the same embedding backend as the worker) |
 | IaC | Terraform under `infra/` |
 
 ## Spec Kit

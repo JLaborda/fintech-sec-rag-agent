@@ -91,8 +91,11 @@ def test_create_applies_demo_then_pushes_image_then_maybe_ingests_v() -> None:
     package_at = text.index("./scripts/package_emit_lambda.sh")
     apply_at = text.index("terraform apply")
     push_at = text.index("docker push")
+    image_apply_at = text.index("lambda_image_uri")
     ingest_at = text.index("sec-signals ingest --tickers V")
-    assert package_at < apply_at < push_at < ingest_at
+    assert package_at < apply_at < push_at < image_apply_at < ingest_at
+    assert "Dockerfile.lambda" in text
+    assert "${repo}:emit" in text
 
 
 def test_create_uploads_emit_zip_to_state_bucket_before_apply() -> None:
@@ -126,6 +129,9 @@ def test_create_waits_for_sfn_success_and_schema_log() -> None:
     assert "signal-emission.schema.json" in waiter
     assert "/sec-signals/demo" in waiter
     assert "provenance.json" in waiter
+    assert WAITER.wait_for_filing_execution.__kwdefaults__ is not None
+    assert WAITER.wait_for_filing_execution.__kwdefaults__["timeout_seconds"] == 600
+    assert "5400" not in waiter
 
 
 def test_create_and_destroy_are_separate_jobs() -> None:
@@ -213,6 +219,25 @@ def test_filing_execution_ignores_provenance_sidecar() -> None:
         [{"message": "FileNotFoundError: signal-emission.schema.json"}]
     )
     assert WAITER.schema_file_not_found([{"message": "index complete"}]) is False
+
+
+def test_step_functions_retries_only_transient_ecs_launch_errors() -> None:
+    text = _read(ROOT / "infra" / "modules" / "compute" / "main.tf")
+    assert '"States.ALL"' not in text
+    assert "MaxAttempts     = 4" not in text
+    assert "AmazonECS.Unknown" in text
+    assert "ECS.AmazonECSException" in text
+    assert "MaxAttempts     = 1" in text
+
+
+def test_worker_image_bakes_local_embedding_model() -> None:
+    text = _read(ROOT / "Dockerfile")
+    assert "BAAI/bge-small-en-v1.5" in text
+    assert "FASTEMBED_CACHE_PATH" in text
+    assert "local_files_only" in text
+    lambda_docker = _read(ROOT / "Dockerfile.lambda")
+    assert "BAAI/bge-small-en-v1.5" in lambda_docker
+    assert "handlers.lambda_handler" in lambda_docker
 
 
 def test_e2e_doc_describes_dispatch_and_keeps_manual_fallback() -> None:

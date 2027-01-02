@@ -11,10 +11,10 @@ from sec_signals.config import Settings, get_settings
 from sec_signals.extract.bedrock_converse import BedrockConverseClient
 from sec_signals.extract.factor_extractor import FactorExtractor
 from sec_signals.retrieve.aoss_signed import build_aoss_client
+from sec_signals.retrieve.embedder import Embedder, build_embedder
 from sec_signals.retrieve.indexer import ChunkIndexer
 from sec_signals.retrieve.opensearch_client import OpenSearchClient
 from sec_signals.retrieve.retriever import FactorRetriever
-from sec_signals.retrieve.titan_embed import TitanEmbedClient
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class RuntimeClients:
     s3_client: Any
     bedrock_client: Any
     aoss_client: Any
-    embedder: TitanEmbedClient
+    embedder: Embedder
     indexer: ChunkIndexer
     search: OpenSearchClient
     retriever: FactorRetriever
@@ -59,12 +59,7 @@ def build_runtime(
         ensure_knn_index=True,
         embed_dimensions=cfg.embed_dimensions,
     )
-    embedder = TitanEmbedClient(
-        region=cfg.aws_region,
-        model_id=cfg.embed_model_id,
-        dimensions=cfg.embed_dimensions,
-        client=bedrock_client,
-    )
+    embedder = build_embedder(cfg, bedrock_client=bedrock_client)
     converse = BedrockConverseClient(
         region=cfg.aws_region,
         model_id=cfg.llm_model_id,

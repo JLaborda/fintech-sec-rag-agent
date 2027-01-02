@@ -49,6 +49,12 @@ variable "lambda_s3_key" {
   default     = ""
 }
 
+variable "lambda_image_uri" {
+  type        = string
+  description = "Emit Lambda container image URI. Empty keeps the zip/stub package."
+  default     = ""
+}
+
 variable "demo_api_key" {
   type        = string
   description = "Optional override for batch-emit x-api-key; empty generates SSM SecureString"
@@ -65,6 +71,12 @@ variable "llm_model_id" {
 variable "embed_model_id" {
   type    = string
   default = "amazon.titan-embed-text-v2:0"
+}
+
+variable "embeddings_backend" {
+  type        = string
+  description = "Embedding backend for Fargate and Lambda (local or titan)."
+  default     = "local"
 }
 
 variable "vpc_subnet_ids" {
@@ -127,9 +139,11 @@ module "compute" {
   lambda_package_path  = var.lambda_package_path
   lambda_s3_bucket     = var.lambda_s3_bucket
   lambda_s3_key        = var.lambda_s3_key
+  lambda_image_uri     = var.lambda_image_uri
   demo_api_key         = var.demo_api_key
   llm_model_id         = var.llm_model_id
   embed_model_id       = var.embed_model_id
+  embeddings_backend   = var.embeddings_backend
   vpc_subnet_ids       = var.vpc_subnet_ids
   tags                 = local.tags
 }

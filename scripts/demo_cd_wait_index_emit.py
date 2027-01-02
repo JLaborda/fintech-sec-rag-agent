@@ -48,7 +48,7 @@ def wait_for_filing_execution(
     state_machine_arn: str,
     started: datetime,
     *,
-    timeout_seconds: int = 5400,
+    timeout_seconds: int = 600,
     sleep_seconds: int = 20,
 ) -> dict[str, Any]:
     deadline = time.time() + timeout_seconds
